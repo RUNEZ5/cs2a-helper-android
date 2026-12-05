@@ -15,8 +15,10 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         TokenStore.init(context)
         if (TokenStore.getBool("farmAuto")) AlarmScheduler.scheduleFarm(context)
-        if (TokenStore.getBool("rafflesAuto")) {
-            for (item in LOTTERIES) AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+        for (item in LOTTERIES) {
+            if (TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)) {
+                AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+            }
         }
         if (TokenStore.getBool("promoAuto")) PromoTelegramService.start(context)
         ActivityStatusService.sync(context)
