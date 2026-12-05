@@ -371,20 +371,43 @@ class MainActivity : AppCompatActivity() {
             "status" to R.id.tabStatus,
             "about" to R.id.tabAbout
         )
+        val tabOrder = listOf("farm", "raffles", "spam", "promo", "status", "about")
         for ((key, id) in tabIds) {
             val tab = findViewById<Button>(id)
             val selected = key == name
             tab.setTextColor(ContextCompat.getColor(this, if (selected) R.color.bg else R.color.textDim))
-            tab.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(this, if (selected) R.color.accent else R.color.card)
-            )
+            tab.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             tab.animate().cancel()
             tab.animate()
-                .scaleX(if (selected) 1.035f else 1f)
-                .scaleY(if (selected) 1.035f else 1f)
+                .scaleX(if (selected) 1.025f else 1f)
+                .scaleY(if (selected) 1.025f else 1f)
                 .setDuration(180L)
-                .setInterpolator(android.view.animation.OvershootInterpolator(1.25f))
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
                 .start()
+        }
+        val nav = findViewById<View>(R.id.bottomNavContainer)
+        val indicator = findViewById<View>(R.id.tabIndicator)
+        nav.post {
+            val slot = nav.width.toFloat() / tabOrder.size
+            val lp = indicator.layoutParams as android.widget.FrameLayout.LayoutParams
+            lp.width = (slot - dp(10)).toInt()
+            lp.height = nav.height - dp(10)
+            lp.leftMargin = dp(5)
+            lp.topMargin = dp(5)
+            indicator.layoutParams = lp
+            val targetX = slot * tabOrder.indexOf(name)
+            indicator.animate().cancel()
+            if (indicator.tag == null) {
+                indicator.translationX = targetX
+                indicator.tag = name
+            } else {
+                indicator.animate()
+                    .translationX(targetX)
+                    .setDuration(360L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                    .start()
+                indicator.tag = name
+            }
         }
     }
 
@@ -571,6 +594,7 @@ class MainActivity : AppCompatActivity() {
         val list = findViewById<LinearLayout>(R.id.rafflesList)
         list.removeAllViews()
         val actionButtons = linkedMapOf<Int, Button>()
+        val imageTargets = mutableListOf<Pair<ImageView, Lottery>>()
         val groups = listOf(
             "hour" to ("Розыгрыши каждый час" to "Для тех, кто постоянно онлайн!"),
             "day" to ("Розыгрыши каждые 24 часа" to "Пополняешь баланс каждый день? Тогда эти розыгрыши для тебя!"),
@@ -608,7 +632,6 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(2), dp(2), dp(2), dp(2))
                     background = NeonRaffleBorderDrawable(resources.displayMetrics.density)
-                    setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 }
                 val surface = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -685,12 +708,18 @@ class MainActivity : AppCompatActivity() {
                 surface.addView(info)
                 shell.addView(surface, LinearLayout.LayoutParams(-1, -2))
                 section.addView(shell, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-                lifecycleScope.launch {
-                    val bitmap = withContext(Dispatchers.IO) { RaffleSkinImages.loadFactoryNew(this@MainActivity, item) }
-                    if (bitmap != null && !isFinishing && !isDestroyed) image.setImageBitmap(bitmap)
-                }
+                imageTargets.add(image to item)
             }
             list.addView(section, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        // Load item artwork sequentially off the UI thread instead of starting 25 jobs at once.
+        lifecycleScope.launch {
+            for ((target, lottery) in imageTargets) {
+                val bitmap = withContext(Dispatchers.IO) {
+                    RaffleSkinImages.loadFactoryNew(this@MainActivity, lottery)
+                }
+                if (bitmap != null && !isFinishing && !isDestroyed) target.setImageBitmap(bitmap)
+            }
         }
         val autoSwitch = findViewById<Switch>(R.id.rafflesAutoSwitch)
         autoSwitch.setOnCheckedChangeListener(null)

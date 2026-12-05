@@ -2,8 +2,13 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master, design/animated-starfield-transitions]
-  workflow_dispatch: {}
+    branches: [main, master, design/animated-starfield-transitions, performance-raffles-tab-motion]
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Номер версии для публикации (например, 97)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -12,6 +17,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.release_version || github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -26,38 +33,38 @@ jobs:
 
       # Номер прогона — versionCode приложения и тег релиза (v<run_number>).
       - name: Build release APK
-        run: ./gradlew assembleRelease -PappVersionCode=${{ github.run_number }} --stacktrace
+        run: ./gradlew assembleRelease -PappVersionCode=${{ env.RELEASE_VERSION }} --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/cs2a-helper-v${{ github.run_number }}-release.apk
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/cs2a-helper-v${{ env.RELEASE_VERSION }}-release.apk
 
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
           name: cs2a-helper-release-apk
-          path: app/build/outputs/apk/release/cs2a-helper-v${{ github.run_number }}-release.apk
+          path: app/build/outputs/apk/release/cs2a-helper-v${{ env.RELEASE_VERSION }}-release.apk
 
       - name: Publish GitHub Release (для автообновления в приложении)
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         run: |
           gh release create "v${{ github.run_number }}" \
             "app/build/outputs/apk/release/cs2a-helper-v${{ github.run_number }}-release.apk" \
-            --title "CS2A Помощник 1.0.${{ github.run_number }} (build ${{ github.run_number }})" \
+            --title "CS2A Помощник 1.0.${{ env.RELEASE_VERSION }} (build ${{ env.RELEASE_VERSION }})" \
             --latest \
             --notes "Автосборка из коммита ${{ github.sha }}."
         env:
           GH_TOKEN: ${{ github.token }}
 
       - name: Announce successful release in Telegram channel
-        if: success() && github.ref == 'refs/heads/main'
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: "@runchikist"
           GH_TOKEN: ${{ github.token }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          BUILD_NUMBER: ${{ github.run_number }}
-          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ github.run_number }}
+          BUILD_NUMBER: ${{ env.RELEASE_VERSION }}
+          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.RELEASE_VERSION }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then

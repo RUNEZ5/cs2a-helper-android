@@ -33,16 +33,16 @@ class StarfieldDrawable : Drawable() {
         strokeWidth = 1f
         strokeCap = Paint.Cap.ROUND
     }
-    private val stars = List(92) { index ->
+    private val stars = List(118) { index ->
         val random = Random(index * 7919 + 41)
         Star(
             x = random.nextFloat(),
             y = random.nextFloat(),
-            radius = 0.55f + random.nextFloat() * if (index % 11 == 0) 1.65f else 0.9f,
+            radius = 0.7f + random.nextFloat() * if (index % 8 == 0) 2.0f else 1.05f,
             phase = random.nextFloat() * (2f * PI.toFloat()),
             speed = 0.55f + random.nextFloat() * 1.15f,
             drift = 0.5f + random.nextFloat() * 1.1f,
-            bright = index % 11 == 0
+            bright = index % 8 == 0
         )
     }
     private val frame = Runnable { invalidateSelf() }
@@ -51,7 +51,7 @@ class StarfieldDrawable : Drawable() {
         super.onBoundsChange(bounds)
         backgroundPaint.shader = LinearGradient(
             0f, 0f, bounds.width().toFloat(), bounds.height().toFloat(),
-            intArrayOf(Color.rgb(7, 12, 27), Color.rgb(13, 20, 42), Color.rgb(8, 15, 32)),
+            intArrayOf(Color.rgb(5, 9, 24), Color.rgb(15, 25, 55), Color.rgb(7, 13, 34)),
             floatArrayOf(0f, 0.52f, 1f),
             Shader.TileMode.CLAMP
         )
@@ -67,13 +67,13 @@ class StarfieldDrawable : Drawable() {
         val h = b.height().toFloat()
         stars.forEach { star ->
             val twinkle = (0.5f + 0.5f * sin(now * star.speed + star.phase)).coerceIn(0f, 1f)
-            val alpha = (35f + twinkle * if (star.bright) 205f else 115f).toInt().coerceIn(0, 245)
+            val alpha = (65f + twinkle * if (star.bright) 190f else 135f).toInt().coerceIn(0, 245)
             val driftX = sin(now * 0.12f + star.phase) * star.drift
             val driftY = sin(now * 0.09f + star.phase * 1.7f) * star.drift
             val x = b.left + star.x * w + driftX
             val y = b.top + star.y * h + driftY
 
-            glowPaint.color = Color.argb((alpha * 0.18f).toInt(), 91, 174, 255)
+            glowPaint.color = Color.argb((alpha * 0.30f).toInt(), 91, 174, 255)
             canvas.drawCircle(x, y, star.radius * if (star.bright) 4.2f else 2.8f, glowPaint)
 
             starPaint.color = Color.argb(alpha, 205, 229, 255)
@@ -86,7 +86,7 @@ class StarfieldDrawable : Drawable() {
                 canvas.drawLine(x, y - star.radius * 3.2f, x, y + star.radius * 3.2f, linePaint)
             }
         }
-        scheduleSelf(frame, SystemClock.uptimeMillis() + 48L)
+        scheduleSelf(frame, SystemClock.uptimeMillis() + 64L)
     }
 
     override fun setVisible(visible: Boolean, restart: Boolean): Boolean {

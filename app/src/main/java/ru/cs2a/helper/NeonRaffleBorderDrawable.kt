@@ -14,11 +14,6 @@ class NeonRaffleBorderDrawable(density: Float) : Drawable() {
     private val stroke = 1.8f * density
     private val radius = 13f * density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke }
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 5.2f * density
-        maskFilter = android.graphics.BlurMaskFilter(7f * density, android.graphics.BlurMaskFilter.Blur.NORMAL)
-    }
     private val matrix = Matrix()
     private var gradient: SweepGradient? = null
     private val frame = Runnable { invalidateSelf() }
@@ -36,11 +31,10 @@ class NeonRaffleBorderDrawable(density: Float) : Drawable() {
         matrix.setRotate(angle, b.exactCenterX(), b.exactCenterY())
         shader.setLocalMatrix(matrix)
         paint.shader = shader
-        glow.shader = shader
+        paint.alpha = 230
         val rect = RectF(b).apply { inset(stroke, stroke) }
-        canvas.drawRoundRect(rect, radius, radius, glow)
         canvas.drawRoundRect(rect, radius, radius, paint)
-        scheduleSelf(frame, SystemClock.uptimeMillis() + 32L)
+        scheduleSelf(frame, SystemClock.uptimeMillis() + 80L)
     }
     override fun setVisible(visible: Boolean, restart: Boolean): Boolean {
         if (!visible) unscheduleSelf(frame)
