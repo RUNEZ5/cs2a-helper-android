@@ -44,7 +44,7 @@ class StarfieldDrawable : Drawable() {
             directionX = dx,
             directionY = dy,
             depth = 0.08f + randomDepth * 0.92f,
-            speed = 0.28f + random.nextFloat() * 0.62f,
+            speed = 0.10f + random.nextFloat() * 0.25f,
             phase = random.nextFloat() * 6.28f
         )
     }
@@ -91,16 +91,16 @@ class StarfieldDrawable : Drawable() {
             val x = centerX + star.directionX * maxDistance * newScale
             val y = centerY + star.directionY * maxDistance * newScale
             val size = (0.55f + newScale * 3.2f).coerceAtMost(4.2f)
-            val alpha = (55f + newScale * 195f).toInt().coerceIn(0, 245)
-            val twinkle = 0.82f + 0.18f * kotlin.math.sin(now / 430f + star.phase)
+            val alpha = (95f + newScale * 160f).toInt().coerceIn(0, 255)
+            val twinkle = 0.90f + 0.10f * kotlin.math.sin(now / 650f + star.phase)
             val finalAlpha = (alpha * twinkle).toInt().coerceIn(0, 245)
 
             if (newScale > 0.035f) {
-                trailPaint.color = Color.argb((finalAlpha * 0.78f).toInt(), 112, 190, 255)
+                trailPaint.color = Color.argb((finalAlpha * 0.88f).toInt(), 255, 255, 255)
                 trailPaint.strokeWidth = (0.6f + newScale * 2.4f).coerceAtMost(3.2f)
                 canvas.drawLine(oldX, oldY, x, y, trailPaint)
             }
-            starPaint.color = Color.argb(finalAlpha, 218, 239, 255)
+            starPaint.color = Color.argb(finalAlpha, 255, 255, 255)
             canvas.drawCircle(x, y, size, starPaint)
         }
         scheduleSelf(frame, now + 16L)
