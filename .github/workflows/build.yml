@@ -47,8 +47,8 @@ jobs:
       - name: Publish GitHub Release (для автообновления в приложении)
         if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release 97]'))
         run: |
-          gh release create "v${{ github.run_number }}" \
-            "app/build/outputs/apk/release/cs2a-helper-v${{ github.run_number }}-release.apk" \
+          gh release create "v${{ env.RELEASE_VERSION }}" \
+            "app/build/outputs/apk/release/cs2a-helper-v${{ env.RELEASE_VERSION }}-release.apk" \
             --title "CS2A Помощник 1.0.${{ env.RELEASE_VERSION }} (build ${{ env.RELEASE_VERSION }})" \
             --latest \
             --notes "Автосборка из коммита ${{ github.sha }}."
