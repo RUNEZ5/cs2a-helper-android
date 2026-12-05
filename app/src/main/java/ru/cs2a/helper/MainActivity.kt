@@ -566,106 +566,154 @@ class MainActivity : AppCompatActivity() {
     private fun setupRaffles() {
         val list = findViewById<LinearLayout>(R.id.rafflesList)
         list.removeAllViews()
-
-        val periodGroups = listOf(
-            "hour" to "За час",
-            "day" to "За день",
-            "week" to "За неделю",
-            "month" to "За месяц",
-            "old" to "Для олдов"
+        val actionButtons = linkedMapOf<Int, Button>()
+        val groups = listOf(
+            "hour" to ("Розыгрыши каждый час" to "Для тех, кто постоянно онлайн!"),
+            "day" to ("Розыгрыши каждые 24 часа" to "Пополняешь баланс каждый день? Тогда эти розыгрыши для тебя!"),
+            "week" to ("Розыгрыши каждую неделю" to "Несколько розыгрышей для активных игроков!"),
+            "month" to ("Розыгрыши на целый месяц" to "Весь месяц был активным на сайте или сделал крупный депозит?"),
+            "old" to ("Розыгрыши для олдов сайта" to "Давно на проекте и имеешь длинную историю депозитов?")
         )
-
-        for ((period, title) in periodGroups) {
-            val items = LOTTERIES.filter {
-                when (period) {
-                    "old" -> it.period != "hour" && it.period != "day" &&
-                        it.period != "week" && it.period != "month"
-                    else -> it.period == period
+        fun refreshButtons() {
+            val global = TokenStore.getBool("rafflesAuto")
+            for ((id, button) in actionButtons) {
+                val individual = TokenStore.getBool("rafflesAuto_" + id)
+                button.text = when {
+                    global -> "В общем автоучастии ✓"
+                    individual -> "Вы участвуете ✓"
+                    else -> "Участвовать автоматически"
                 }
             }
+        }
+        for ((period, header) in groups) {
+            val items = LOTTERIES.filter { it.period == period }
             if (items.isEmpty()) continue
-
-            val section = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(14, 12, 14, 8)
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.panel_surface)
-            }
-
-            val heading = TextView(this).apply {
-                text = title
-                textSize = 15f
+            val section = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(12)) }
+            section.addView(TextView(this).apply {
+                text = header.first; textSize = 17f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
-                setPadding(2, 0, 2, 8)
-            }
-            section.addView(heading)
-
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
+            })
+            section.addView(TextView(this).apply {
+                text = header.second; textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+                setPadding(0, dp(3), 0, dp(10))
+            })
             for (item in items) {
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(2, 7, 2, 7)
+                val shell = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(2), dp(2), dp(2), dp(2))
+                    background = NeonRaffleBorderDrawable(resources.displayMetrics.density)
+                    setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 }
-
-                val info = TextView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    text = "${item.name}\n${item.price} · ${periodLabel(item.period)}"
+                val surface = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(9), dp(9), dp(9), dp(9))
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(0xFF171D38.toInt(), 0xFF202449.toInt(), 0xFF171D38.toInt())
+                    ).apply { cornerRadius = dp(11).toFloat() }
+                }
+                val image = ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(108), dp(108))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = item.name + ", изображение Factory New"
+                }
+                surface.addView(image)
+                val info = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    setPadding(dp(9), 0, dp(2), 0)
+                }
+                val wear = when {
+                    item.name.contains("Factory New", true) -> "FN"
+                    item.name.contains("Minimal Wear", true) -> "MW"
+                    item.name.contains("Field-Tested", true) -> "FT"
+                    item.name.contains("Well-Worn", true) -> "WW"
+                    item.name.contains("Battle-Scarred", true) -> "BS"
+                    else -> "CS2"
+                }
+                info.addView(TextView(this).apply {
+                    text = item.name.substringBefore(" (").replace(" | ", "  •  ")
+                    textSize = 13f; setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
-                    textSize = 13f
-                }
-
-                val btn = Button(this).apply {
-                    text = "Участвовать"
+                })
+                info.addView(TextView(this).apply {
+                    text = wear + "  ·  " + item.price; textSize = 13f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(0xFFB6A6FF.toInt()); setPadding(0, dp(3), 0, dp(5))
+                })
+                info.addView(TextView(this).apply {
+                    text = LOTTERY_DEPOSIT_CONDITIONS[item.id].orEmpty(); textSize = 11f
+                    setTextColor(0xFFB7C3FF.toInt()); setPadding(0, 0, 0, dp(8))
+                })
+                val button = Button(this).apply {
+                    textSize = 10.5f; isAllCaps = false
+                    setTextColor(0xFF17182C.toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(9).toFloat(); setColor(0xFFFFD1C2.toInt())
+                    }
+                    setPadding(dp(8), dp(2), dp(8), dp(2)); minHeight = dp(38)
                     setOnClickListener {
-                        lifecycleScope.launch {
-                            Api.joinLottery(this@MainActivity, item)
-                            refreshLogs()
+                        if (TokenStore.getBool("rafflesAuto")) {
+                            Toast.makeText(this@MainActivity, "Все розыгрыши уже включены общим автоучастием", Toast.LENGTH_SHORT).show()
+                            return@setOnClickListener
                         }
+                        val key = "rafflesAuto_" + item.id
+                        val enable = !TokenStore.getBool(key)
+                        TokenStore.setBool(key, enable)
+                        if (enable) {
+                            AlarmScheduler.scheduleLottery(this@MainActivity, item.id, item.cycleMin)
+                            Logs.add(this@MainActivity, "raffles", "Включено автоучастие только для: " + item.name, "ok")
+                            lifecycleScope.launch {
+                                try { Api.joinLottery(this@MainActivity, item) }
+                                catch (e: Exception) { Logs.add(this@MainActivity, "raffles", item.name + ": ошибка участия — " + (e.message ?: e.javaClass.simpleName), "bad") }
+                                refreshLogs()
+                            }
+                        } else {
+                            AlarmScheduler.cancelLottery(this@MainActivity, item.id)
+                            Logs.add(this@MainActivity, "raffles", "Отключено автоучастие для: " + item.name, "")
+                        }
+                        refreshButtons(); refreshLogs()
                     }
                 }
-
-                row.addView(info)
-                row.addView(btn)
-                section.addView(row)
+                info.addView(button); actionButtons[item.id] = button
+                surface.addView(info)
+                shell.addView(surface, LinearLayout.LayoutParams(-1, -2))
+                section.addView(shell, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+                lifecycleScope.launch {
+                    val bitmap = withContext(Dispatchers.IO) { RaffleSkinImages.loadFactoryNew(this@MainActivity, item) }
+                    if (bitmap != null && !isFinishing && !isDestroyed) image.setImageBitmap(bitmap)
+                }
             }
-
-            val sectionParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = (10 * resources.displayMetrics.density).toInt() }
-            list.addView(section, sectionParams)
+            list.addView(section, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-
         val autoSwitch = findViewById<Switch>(R.id.rafflesAutoSwitch)
+        autoSwitch.setOnCheckedChangeListener(null)
         autoSwitch.isChecked = TokenStore.getBool("rafflesAuto")
+        refreshButtons()
         autoSwitch.setOnCheckedChangeListener { _, on ->
             TokenStore.setBool("rafflesAuto", on)
-            Logs.add(this, "raffles", if (on) "Автоучастие включено" else "Автоучастие выключено", "")
-            if (on) {
-                // Сразу пробуем участвовать во всех розыгрышах.
-                lifecycleScope.launch {
-                    Logs.add(this@MainActivity, "raffles", "Начато автоучастие: ${LOTTERIES.size} розыгрышей из всех временных блоков", "")
-                    for (item in LOTTERIES) {
-                        try {
-                            Api.joinLottery(this@MainActivity, item)
-                        } catch (e: Exception) {
-                            Logs.add(this@MainActivity, "raffles", "${item.name}: ошибка обработки — ${e.message ?: e.javaClass.simpleName}", "bad")
-                        }
-                        refreshLogs()
-                    }
-                    Logs.add(this@MainActivity, "raffles", "Автоучастие завершено: обработан полный список розыгрышей", "ok")
+            for (item in LOTTERIES) {
+                TokenStore.setBool("rafflesAuto_" + item.id, false)
+                if (on) AlarmScheduler.scheduleLottery(this, item.id, item.cycleMin)
+                else AlarmScheduler.cancelLottery(this, item.id)
+            }
+            Logs.add(this, "raffles", if (on) "Включено общее автоучастие во всех " + LOTTERIES.size + " розыгрышах" else "Общее автоучастие выключено", "")
+            if (on) lifecycleScope.launch {
+                for (item in LOTTERIES) {
+                    try { Api.joinLottery(this@MainActivity, item) }
+                    catch (e: Exception) { Logs.add(this@MainActivity, "raffles", item.name + ": ошибка обработки — " + (e.message ?: e.javaClass.simpleName), "bad") }
                     refreshLogs()
                 }
-                for (item in LOTTERIES) AlarmScheduler.scheduleLottery(this, item.id, item.cycleMin)
-            } else {
-                for (item in LOTTERIES) AlarmScheduler.cancelLottery(this, item.id)
+                Logs.add(this@MainActivity, "raffles", "Первичный проход по всем розыгрышам завершён", "ok")
+                refreshLogs()
             }
+            refreshButtons(); refreshLogs()
         }
     }
-    private fun periodLabel(p: String) = when (p) {
-        "hour" -> "каждый час"; "day" -> "каждый день"; "week" -> "каждую неделю"
-        "month" -> "каждый месяц"; else -> "для олдов"
-    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     // ---------------- Спам ----------------
     private fun setupSpam() {
