@@ -371,7 +371,6 @@ class MainActivity : AppCompatActivity() {
             "status" to R.id.tabStatus,
             "about" to R.id.tabAbout
         )
-        val tabOrder = listOf("farm", "raffles", "spam", "promo", "status", "about")
         for ((key, id) in tabIds) {
             val tab = findViewById<Button>(id)
             val selected = key == name
@@ -379,34 +378,40 @@ class MainActivity : AppCompatActivity() {
             tab.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             tab.animate().cancel()
             tab.animate()
-                .scaleX(if (selected) 1.025f else 1f)
-                .scaleY(if (selected) 1.025f else 1f)
-                .setDuration(180L)
+                .scaleX(if (selected) 1.015f else 1f)
+                .scaleY(if (selected) 1.015f else 1f)
+                .setDuration(150L)
                 .setInterpolator(android.view.animation.DecelerateInterpolator())
                 .start()
         }
+
+        // Position the indicator from the measured tab coordinates. Using x/y
+        // avoids accumulating translation offsets when tabs are switched repeatedly.
         val nav = findViewById<View>(R.id.bottomNavContainer)
+        val tabs = findViewById<View>(R.id.bottomNavTabs)
         val indicator = findViewById<View>(R.id.tabIndicator)
+        val selectedTab = findViewById<View>(tabIds.getValue(name))
         nav.post {
-            val slot = nav.width.toFloat() / tabOrder.size
             val lp = indicator.layoutParams as android.widget.FrameLayout.LayoutParams
-            lp.width = (slot - dp(10)).toInt()
-            lp.height = nav.height - dp(10)
-            lp.leftMargin = dp(5)
-            lp.topMargin = dp(5)
+            lp.width = selectedTab.width
+            lp.height = selectedTab.height
+            lp.leftMargin = 0
+            lp.topMargin = 0
             indicator.layoutParams = lp
-            val targetX = slot * tabOrder.indexOf(name)
+            val targetX = tabs.x + selectedTab.x
+            val targetY = tabs.y + selectedTab.y
             indicator.animate().cancel()
             if (indicator.tag == null) {
-                indicator.translationX = targetX
-                indicator.tag = name
+                indicator.x = targetX
+                indicator.y = targetY
+                indicator.tag = true
             } else {
                 indicator.animate()
-                    .translationX(targetX)
-                    .setDuration(360L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+                    .x(targetX)
+                    .y(targetY)
+                    .setDuration(300L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f))
                     .start()
-                indicator.tag = name
             }
         }
     }
@@ -630,7 +635,8 @@ class MainActivity : AppCompatActivity() {
             for (item in items) {
                 val shell = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(2), dp(2), dp(2), dp(2))
+                    // Keep the content safely inside the animated outline so it cannot cover its corners.
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
                     background = NeonRaffleBorderDrawable(resources.displayMetrics.density)
                 }
                 val surface = LinearLayout(this).apply {
@@ -638,8 +644,8 @@ class MainActivity : AppCompatActivity() {
                     setPadding(dp(9), dp(9), dp(9), dp(9))
                     background = android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                        intArrayOf(0xFF171D38.toInt(), 0xFF202449.toInt(), 0xFF171D38.toInt())
-                    ).apply { cornerRadius = dp(11).toFloat() }
+                        intArrayOf(0xB8171D38.toInt(), 0xB8202449.toInt(), 0xB8171D38.toInt())
+                    ).apply { cornerRadius = dp(10).toFloat() }
                 }
                 val image = ImageView(this).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(108), dp(108))
