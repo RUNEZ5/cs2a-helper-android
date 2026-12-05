@@ -70,6 +70,36 @@ object Logs {
     }
 
     @Synchronized
+    fun recentActivity(ctx: Context, limit: Int = 20): String {
+        ensureMigrated(ctx)
+        val file = File(ctx.filesDir, FILE_NAME)
+        if (!file.exists()) return "Пока нет событий. Здесь будут отображаться последние действия приложения."
+        val entries = ArrayDeque<String>()
+        val sectionNames = mapOf(
+            "farm" to "Ферма",
+            "raffles" to "Розыгрыши",
+            "spam" to "Чат",
+            "promo" to "Промокоды",
+            "status" to "Статус"
+        )
+        file.forEachLine(Charsets.UTF_8) { line ->
+            if (line.isNotBlank()) try {
+                val item = JSONObject(line)
+                val timestamp = item.optLong("t")
+                val time = if (timestamp > 0L) SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(timestamp)) else ""
+                val section = sectionNames[item.optString("tab")] ?: "Приложение"
+                val message = item.optString("text").trim()
+                if (message.isNotBlank()) {
+                    if (entries.size >= limit.coerceAtLeast(1)) entries.removeFirst()
+                    entries.addLast("[$time] $section\n$message")
+                }
+            } catch (_: Exception) { }
+        }
+        return if (entries.isEmpty()) "Пока нет событий. Здесь будут отображаться последние действия приложения."
+            else entries.toList().asReversed().joinToString("\n\n")
+    }
+
+    @Synchronized
     fun exportArchive(ctx: Context, appVersion: String): File {
         ensureMigrated(ctx)
         val source = File(ctx.filesDir, FILE_NAME)
