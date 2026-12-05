@@ -156,12 +156,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
-            <Button android:id="@+id/tabFarm" style="@style/TabBtn" android:text="🐔\nФерма" />
-            <Button android:id="@+id/tabRaffles" style="@style/TabBtn" android:text="🎟\nРозыгрыши" />
-            <Button android:id="@+id/tabSpam" style="@style/TabBtn" android:text="💬\nСпам" />
-            <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:text="🎁\nПромо" />
-            <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:text="⚙\nСтатус" />
-            <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:text="👤\nАвтор" />
+            <Button android:id="@+id/tabFarm" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="🐔\nФерма" />
+            <Button android:id="@+id/tabRaffles" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="🎟\nРозыгрыши" />
+            <Button android:id="@+id/tabSpam" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="💬\nСпам" />
+            <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="🎁\nПромо" />
+            <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="⚙\nСтатус" />
+            <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="👤\nАвтор" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>
