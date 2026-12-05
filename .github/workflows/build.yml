@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master, design/animated-starfield-transitions, performance-raffles-tab-motion, fix-space-motion-transparent-panels, fix-white-slower-stars-nav-hover]
+    branches: [main, master, design/animated-starfield-transitions, performance-raffles-tab-motion, fix-space-motion-transparent-panels, fix-white-slower-stars-nav-hover, ui-transparent-panels-settings-notifications-stars]
   workflow_dispatch:
     inputs:
       release_version:

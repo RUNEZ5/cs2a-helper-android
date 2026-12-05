@@ -90,14 +90,14 @@ class StarfieldDrawable : Drawable() {
             val oldY = centerY + star.directionY * maxDistance * oldScale
             val x = centerX + star.directionX * maxDistance * newScale
             val y = centerY + star.directionY * maxDistance * newScale
-            val size = (0.55f + newScale * 3.2f).coerceAtMost(4.2f)
+            val size = (0.9f + newScale * 5.8f).coerceAtMost(7.5f)
             val alpha = (95f + newScale * 160f).toInt().coerceIn(0, 255)
             val twinkle = 0.90f + 0.10f * kotlin.math.sin(now / 650f + star.phase)
             val finalAlpha = (alpha * twinkle).toInt().coerceIn(0, 245)
 
             if (newScale > 0.035f) {
                 trailPaint.color = Color.argb((finalAlpha * 0.88f).toInt(), 255, 255, 255)
-                trailPaint.strokeWidth = (0.6f + newScale * 2.4f).coerceAtMost(3.2f)
+                trailPaint.strokeWidth = (0.8f + newScale * 3.2f).coerceAtMost(4.5f)
                 canvas.drawLine(oldX, oldY, x, y, trailPaint)
             }
             starPaint.color = Color.argb(finalAlpha, 255, 255, 255)

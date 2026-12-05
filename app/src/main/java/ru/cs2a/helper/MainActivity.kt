@@ -283,6 +283,8 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.tabStatus).setOnClickListener { showTab("status") }
         findViewById<Button>(R.id.tabPromo).setOnClickListener { showTab("promo") }
         findViewById<Button>(R.id.tabAbout).setOnClickListener { showTab("about") }
+        findViewById<TextView>(R.id.topSettingsBtn).setOnClickListener { showAppSettings() }
+        findViewById<TextView>(R.id.topNotificationsBtn).setOnClickListener { showNotificationsInbox() }
 
         setupFarm()
         setupRaffles()
@@ -293,6 +295,66 @@ class MainActivity : AppCompatActivity() {
         refreshLoop()
         checkForUpdate(silent = true)
         ensureNotificationPermission()
+    }
+
+    private fun showAppSettings() {
+        val options = arrayOf(
+            "Настройки уведомлений Android",
+            "Разрешение на уведомления",
+            "Оптимизация батареи",
+            "Проверить обновления",
+            "Диагностические логи",
+            "О приложении"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Настройки CS2A Helper")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        try { startActivity(intent) }
+                        catch (_: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+                    }
+                    1 -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) ensureNotificationPermission()
+                        else Toast.makeText(this, "Разрешение на уведомления уже выдано или не требуется на этой версии Android", Toast.LENGTH_LONG).show()
+                    }
+                    2 -> {
+                        try {
+                            val pm = getSystemService(POWER_SERVICE) as PowerManager
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                            } else Toast.makeText(this, "Ограничение батареи уже отключено", Toast.LENGTH_SHORT).show()
+                        } catch (_: Exception) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    }
+                    3 -> checkForUpdate(silent = false)
+                    4 -> exportDiagnosticLogs()
+                    5 -> AlertDialog.Builder(this)
+                        .setTitle("CS2A Helper")
+                        .setMessage("Версия: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\n\nПомощник для фермы, розыгрышей, чата и промокодов.")
+                        .setPositiveButton("Закрыть", null)
+                        .show()
+                }
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
+    private fun showNotificationsInbox() {
+        AlertDialog.Builder(this)
+            .setTitle("Уведомления и события")
+            .setMessage(Logs.recentActivity(this, 20))
+            .setPositiveButton("Понятно", null)
+            .setNeutralButton("Настройки уведомлений") { _, _ ->
+                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                try { startActivity(intent) }
+                catch (_: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+            }
+            .show()
     }
 
     private fun ensureNotificationPermission() {
@@ -644,7 +706,7 @@ class MainActivity : AppCompatActivity() {
                     setPadding(dp(9), dp(9), dp(9), dp(9))
                     background = android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                        intArrayOf(0xB8171D38.toInt(), 0xB8202449.toInt(), 0xB8171D38.toInt())
+                        intArrayOf(0x50171D38.toInt(), 0x60202449.toInt(), 0x50171D38.toInt())
                     ).apply { cornerRadius = dp(10).toFloat() }
                 }
                 val image = ImageView(this).apply {
