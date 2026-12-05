@@ -404,7 +404,7 @@ class MainActivity : AppCompatActivity() {
                 indicator.animate()
                     .translationX(targetX)
                     .setDuration(360L)
-                    .setInterpolator(android.view.animation.FastOutSlowInInterpolator())
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
                     .start()
                 indicator.tag = name
             }
