@@ -4,21 +4,51 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/panel_surface"
-    android:padding="18dp"
+    android:padding="16dp"
     android:layout_marginBottom="10dp">
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Автоучастие во всех розыгрышах" android:textColor="@color/text" android:textStyle="bold" />
-        <Switch android:id="@+id/rafflesAutoSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Автоучастие во всех розыгрышах"
+                android:textColor="@color/text"
+                android:textStyle="bold"
+                android:textSize="14sp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Или включай отдельные розыгрыши ниже"
+                android:textColor="@color/textDim"
+                android:textSize="10sp" />
+        </LinearLayout>
+        <Switch
+            android:id="@+id/rafflesAutoSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
     </LinearLayout>
-
-    <LinearLayout android:id="@+id/rafflesList" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="8dp" />
-
+    <LinearLayout
+        android:id="@+id/rafflesList"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:layout_marginTop="14dp" />
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="180dp"
         android:fillViewport="true"
         android:overScrollMode="ifContentScrolls">
-        <TextView android:id="@+id/rafflesLog" style="@style/LogText" android:text="" />
+        <TextView
+            android:id="@+id/rafflesLog"
+            style="@style/LogText"
+            android:text="" />
     </androidx.core.widget.NestedScrollView>
 </LinearLayout>
