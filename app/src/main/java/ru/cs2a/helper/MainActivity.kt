@@ -202,6 +202,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopLicensedServices() {
         TokenStore.setBool("rafflesAuto", false)
+        for (item in LOTTERIES) {
+            TokenStore.setBool("rafflesAuto_" + item.id, false)
+            AlarmScheduler.cancelLottery(this, item.id)
+        }
         TokenStore.setBool("farmAuto", false)
         TokenStore.setBool("promoAuto", false)
         stopService(Intent(this, SpamForegroundService::class.java))
