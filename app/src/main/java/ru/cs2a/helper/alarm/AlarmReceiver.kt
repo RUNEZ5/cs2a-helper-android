@@ -29,7 +29,7 @@ class AlarmReceiver : BroadcastReceiver() {
                         if (item != null) {
                             Logs.add(context, "raffles", "Запущено плановое участие: " + item.name, "")
                             Api.joinLottery(context, item)
-                            if (TokenStore.getBool("rafflesAuto")) AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+                            if (TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)) AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
                         }
                     }
                 }
