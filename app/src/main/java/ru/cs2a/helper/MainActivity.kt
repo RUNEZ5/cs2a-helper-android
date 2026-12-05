@@ -21,7 +21,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.graphics.BitmapFactory
-import android.graphics.drawable.Drawable
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
