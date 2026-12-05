@@ -62,7 +62,34 @@
                 android:textStyle="bold"
                 android:background="@drawable/panel_surface"
                 android:paddingHorizontal="10dp"
-                android:paddingVertical="7dp" />
+                android:paddingVertical="7dp"
+                android:layout_marginEnd="7dp" />
+
+            <TextView
+                android:id="@+id/topNotificationsBtn"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:gravity="center"
+                android:text="🔔"
+                android:textSize="18sp"
+                android:background="@drawable/panel_surface"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Уведомления" />
+
+            <TextView
+                android:id="@+id/topSettingsBtn"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginStart="7dp"
+                android:gravity="center"
+                android:text="⚙"
+                android:textSize="22sp"
+                android:textColor="@color/accent"
+                android:background="@drawable/panel_surface"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Настройки" />
         </LinearLayout>
 
         <TextView
