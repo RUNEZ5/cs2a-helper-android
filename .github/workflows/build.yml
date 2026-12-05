@@ -24,19 +24,18 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Номер прогона — он же versionCode приложения и тег релиза (v<run_number>).
-      # Автообновление в приложении сравнивает BuildConfig.VERSION_CODE с этим тегом.
-      - name: Build debug APK
-        run: ./gradlew assembleDebug -PappVersionCode=${{ github.run_number }} --stacktrace
+      # Номер прогона — versionCode приложения и тег релиза (v<run_number>).
+      - name: Build release APK
+        run: ./gradlew assembleRelease -PappVersionCode=${{ github.run_number }} --stacktrace
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/cs2a-helper-v${{ github.run_number }}.apk
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/cs2a-helper-v${{ github.run_number }}-release.apk
 
-      - name: Upload APK (artifact)
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: cs2a-helper-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: cs2a-helper-release-apk
+          path: app/build/outputs/apk/release/cs2a-helper-v${{ github.run_number }}-release.apk
 
       - name: Publish GitHub Release (для автообновления в приложении)
         if: github.ref == 'refs/heads/main'
