@@ -77,8 +77,9 @@ class StarfieldDrawable : Drawable() {
             val oldDepth = star.depth
             star.depth -= star.speed * delta
             if (star.depth <= 0.035f) {
-                star.directionX = createStar().directionX
-                star.directionY = createStar().directionY
+                val replacement = createStar()
+                star.directionX = replacement.directionX
+                star.directionY = replacement.directionY
                 star.depth = 1f
                 continue
             }
