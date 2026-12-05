@@ -135,21 +135,32 @@
         android:layout_height="1dp"
         android:background="@color/surface" />
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/bottomNavContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
         android:background="@color/card"
         android:paddingStart="5dp"
         android:paddingEnd="5dp"
         android:paddingTop="7dp"
         android:paddingBottom="7dp">
 
-        <Button android:id="@+id/tabFarm" style="@style/TabBtn" android:text="🐔\nФерма" />
-        <Button android:id="@+id/tabRaffles" style="@style/TabBtn" android:text="🎟\nРозыгрыши" />
-        <Button android:id="@+id/tabSpam" style="@style/TabBtn" android:text="💬\nСпам" />
-        <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:text="🎁\nПромо" />
-        <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:text="⚙\nСтатус" />
-        <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:text="👤\nАвтор" />
-    </LinearLayout>
+        <View
+            android:id="@+id/tabIndicator"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@drawable/nav_indicator" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button android:id="@+id/tabFarm" style="@style/TabBtn" android:text="🐔\nФерма" />
+            <Button android:id="@+id/tabRaffles" style="@style/TabBtn" android:text="🎟\nРозыгрыши" />
+            <Button android:id="@+id/tabSpam" style="@style/TabBtn" android:text="💬\nСпам" />
+            <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:text="🎁\nПромо" />
+            <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:text="⚙\nСтатус" />
+            <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:text="👤\nАвтор" />
+        </LinearLayout>
+    </FrameLayout>
 </LinearLayout>
