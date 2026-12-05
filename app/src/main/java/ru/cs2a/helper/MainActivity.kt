@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.graphics.BitmapFactory
+import android.graphics.drawable.Drawable
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
@@ -82,6 +83,7 @@ class MainActivity : AppCompatActivity() {
     
     private fun continueIntoApp() {
         setContentView(R.layout.activity_main)
+        findViewById<View>(R.id.mainRoot).background = StarfieldDrawable()
         val preferences = getSharedPreferences("app_preferences", MODE_PRIVATE)
         if (preferences.getBoolean(KEY_RISK_WARNING_ACCEPTED, false)) {
             initializeMainUi()
@@ -323,10 +325,28 @@ class MainActivity : AppCompatActivity() {
         // В FrameLayout одновременно должна отображаться только одна панель.
         // Поднимаем выбранную панель наверх, чтобы скрытая вкладка «О разработчике»
         // не могла перекрыть содержимое промокодов или другие разделы.
+        val selectedPanel = panels[name]
         for ((k, v) in panels) {
-            v.visibility = if (k == name) View.VISIBLE else View.GONE
+            if (k != name) {
+                v.animate().cancel()
+                v.visibility = View.GONE
+                v.alpha = 1f
+                v.translationY = 0f
+            }
         }
-        panels[name]?.bringToFront()
+        selectedPanel?.let { panel ->
+            panel.animate().cancel()
+            panel.visibility = View.VISIBLE
+            panel.alpha = 0f
+            panel.translationY = 18f
+            panel.bringToFront()
+            panel.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(280L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f))
+                .start()
+        }
 
         val page = when (name) {
             "farm" -> "Ферма" to "Ежедневные награды и автоматизация"
@@ -355,6 +375,13 @@ class MainActivity : AppCompatActivity() {
             tab.backgroundTintList = android.content.res.ColorStateList.valueOf(
                 ContextCompat.getColor(this, if (selected) R.color.accent else R.color.card)
             )
+            tab.animate().cancel()
+            tab.animate()
+                .scaleX(if (selected) 1.035f else 1f)
+                .scaleY(if (selected) 1.035f else 1f)
+                .setDuration(180L)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.25f))
+                .start()
         }
     }
 
