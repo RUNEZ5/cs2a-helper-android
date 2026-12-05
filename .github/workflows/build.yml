@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master, design/animated-starfield-transitions]
+    branches: [main, master, design/animated-starfield-transitions, performance-raffles-tab-motion]
   workflow_dispatch: {}
 
 permissions:
