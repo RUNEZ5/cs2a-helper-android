@@ -26,7 +26,21 @@ object RaffleSkinImages {
             val bytes = download(url) ?: return null
             file.writeBytes(bytes)
         }
-        return BitmapFactory.decodeFile(file.absolutePath)
+        return decodeScaled(file)
+    }
+
+    private fun decodeScaled(file: File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val maxSide = 360
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxSide && bounds.outHeight / (sample * 2) >= maxSide) {
+            sample *= 2
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        })
     }
 
     private fun buildIndex(context: Context): Map<String, String> {
