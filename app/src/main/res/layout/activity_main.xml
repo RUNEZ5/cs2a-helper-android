@@ -152,6 +152,7 @@
             android:background="@drawable/nav_indicator" />
 
         <LinearLayout
+            android:id="@+id/bottomNavTabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
