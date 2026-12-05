@@ -34,12 +34,12 @@ object RaffleSkinImages {
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         val maxSide = 360
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= maxSide && bounds.outHeight / (sample * 2) >= maxSide) {
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) {
             sample *= 2
         }
         return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
             inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.RGB_565
+            inPreferredConfig = Bitmap.Config.ARGB_8888
         })
     }
 
