@@ -6,7 +6,7 @@
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Получение яйца каждый день после 03:00 МСК" android:textColor="@color/textDim" android:textSize="12sp"/>
  <TextView style="@style/CardLabel" android:text="Тип яйца определяется автоматически" android:layout_marginTop="16dp"/>
  <Spinner android:id="@+id/farmEggSpinner" android:layout_width="match_parent" android:layout_height="48dp" android:visibility="gone"/>
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingVertical="10dp">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:padding="12dp" android:background="@drawable/panel_surface" android:layout_marginTop="8dp">
   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Автозабор яйца" android:textColor="@color/text" android:textStyle="bold"/>
    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Автоматически в ежедневное время" android:textColor="@color/textDim" android:textSize="11sp"/>
