@@ -3,9 +3,10 @@
  android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
  android:background="@drawable/panel_surface" android:padding="16dp" android:layout_marginBottom="10dp">
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="🎁  Мониторинг промокодов" android:textColor="@color/text" android:textStyle="bold" android:textSize="19sp"/>
+ <Button android:id="@+id/promoTelegramInfoBtn" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginTop="10dp" android:text="Зачем нужны TG ID и TG Hash?"/>
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Telegram · публичный канал @promo_runs" android:textColor="@color/accent" android:textStyle="bold" android:textSize="13sp"/>
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Подключите Telegram, затем отдельно запустите проверку старых публикаций и мониторинг новых промокодов." android:textColor="@color/textDim" android:textSize="12sp"/>
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical" android:padding="12dp" android:background="@color/card">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical" android:padding="12dp" android:background="@drawable/panel_surface">
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="TELEGRAM · ДАННЫЕ АВТОРИЗАЦИИ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
   <TextView style="@style/CardLabel" android:text="Telegram API ID" android:layout_marginTop="10dp"/>
   <EditText android:id="@+id/promoApiId" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="number" android:singleLine="true" android:textColor="@color/text" android:background="@color/bg" android:paddingHorizontal="12dp"/>
@@ -49,15 +50,7 @@
    <TextView android:id="@+id/promoResultsTitle" style="@style/CardLabel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Активированные промокоды"/>
    <Button android:id="@+id/promoClearHistoryBtn" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Очистить историю" android:textSize="10sp" android:layout_marginStart="6dp"/>
   </LinearLayout>
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-   <Button android:id="@+id/promoResultsActivatedBtn" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="Активированы" android:textSize="10sp"/>
-   <Button android:id="@+id/promoResultsDepositBtn" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="Депозит" android:textSize="10sp"/>
-   <Button android:id="@+id/promoResultsUsedBtn" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="Использованы" android:textSize="10sp"/>
-  </LinearLayout>
-  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-   <Button android:id="@+id/promoResultsInvalidBtn" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="Неверные / истекшие" android:textSize="10sp"/>
-   <Button android:id="@+id/promoResultsOtherBtn" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="Другие причины" android:textSize="10sp"/>
-  </LinearLayout>
+  <Button android:id="@+id/promoResultsCategoryBtn" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="4dp" android:text="Выбрать категорию результатов"/>
   <ScrollView android:layout_width="match_parent" android:layout_height="180dp" android:layout_marginTop="8dp" android:background="@color/bg" android:padding="8dp" android:fillViewport="false" android:nestedScrollingEnabled="true">
    <TextView android:id="@+id/promoResultsList" style="@style/LogText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Пока нет результатов." android:textIsSelectable="true"/>
   </ScrollView>

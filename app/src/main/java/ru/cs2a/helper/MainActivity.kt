@@ -536,11 +536,36 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.promoResultsTitle).text = promoResultTitles[category] ?: "Результаты"
             findViewById<TextView>(R.id.promoResultsList).text = PromoActivator.historyForCategory(category)
         }
-        findViewById<Button>(R.id.promoResultsActivatedBtn).setOnClickListener { selectPromoResults("activated") }
-        findViewById<Button>(R.id.promoResultsDepositBtn).setOnClickListener { selectPromoResults("deposit") }
-        findViewById<Button>(R.id.promoResultsUsedBtn).setOnClickListener { selectPromoResults("used") }
-        findViewById<Button>(R.id.promoResultsInvalidBtn).setOnClickListener { selectPromoResults("invalid") }
-        findViewById<Button>(R.id.promoResultsOtherBtn).setOnClickListener { selectPromoResults("other") }
+        val promoResultCategories = arrayOf(
+            "Активированные",
+            "Не активированы · требуется депозит",
+            "Не активированы · уже использованы",
+            "Не активированы · неверные или истекшие",
+            "Не активированы · другие причины"
+        )
+        val promoResultKeys = arrayOf("activated", "deposit", "used", "invalid", "other")
+        findViewById<Button>(R.id.promoResultsCategoryBtn).setOnClickListener {
+            val current = promoResultKeys.indexOf(selectedPromoResultsCategory).coerceAtLeast(0)
+            AlertDialog.Builder(this)
+                .setTitle("История промокодов")
+                .setSingleChoiceItems(promoResultCategories, current) { dialog, which ->
+                    selectPromoResults(promoResultKeys[which])
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Закрыть", null)
+                .show()
+        }
+        findViewById<Button>(R.id.promoTelegramInfoBtn).setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Зачем нужны TG ID и TG Hash?")
+                .setMessage(
+                    "Эти данные нужны приложению, чтобы подключиться к Telegram и находить промокоды в публикациях выбранного публичного канала.\n\n" +
+                    "Разработчик не получает доступ к вашим личным перепискам: авторизация Telegram хранится на вашем устройстве. Приложение использует её для чтения публикаций этого канала и не отправляет сообщения, не открывает личные диалоги и не передаёт историю ваших чатов на сервер разработчика.\n\n" +
+                    "Важно: Telegram авторизует приложение от имени вашего аккаунта. Поэтому нельзя честно обещать, что сам Telegram API технически не допускает других действий; однако в текущей реализации они не используются."
+                )
+                .setPositiveButton("Понятно", null)
+                .show()
+        }
         selectPromoResults(selectedPromoResultsCategory)
 
         findViewById<Button>(R.id.promoStartBtn).setOnClickListener {
