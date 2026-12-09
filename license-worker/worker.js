@@ -47,11 +47,19 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const now = () => Math.floor(Date.now() / 1000);
 async function ensureAccountTables(env) {
+  // Keep the original one-account tables intact and migrate their data once.
   await env.DB.batch([
     env.DB.prepare("CREATE TABLE IF NOT EXISTS license_account_links (activation_id TEXT PRIMARY KEY REFERENCES license_activations(id) ON DELETE CASCADE, user_id TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', linked_at INTEGER NOT NULL)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_license_account_user ON license_account_links(user_id)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS license_account_jwts (activation_id TEXT PRIMARY KEY REFERENCES license_activations(id) ON DELETE CASCADE, jwt_encrypted TEXT NOT NULL, jwt_fingerprint TEXT NOT NULL, jwt_masked TEXT NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS license_account_links_v2 (activation_id TEXT NOT NULL REFERENCES license_activations(id) ON DELETE CASCADE, user_id TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', linked_at INTEGER NOT NULL, PRIMARY KEY (activation_id,user_id))"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_license_account_v2_user ON license_account_links_v2(user_id)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS license_account_jwts_v2 (activation_id TEXT NOT NULL, user_id TEXT NOT NULL, jwt_encrypted TEXT NOT NULL, jwt_fingerprint TEXT NOT NULL, jwt_masked TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (activation_id,user_id), FOREIGN KEY (activation_id,user_id) REFERENCES license_account_links_v2(activation_id,user_id) ON DELETE CASCADE)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS license_user_bans (user_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', banned_at INTEGER NOT NULL)")
+  ]);
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO license_account_links_v2 (activation_id,user_id,username,linked_at) SELECT activation_id,user_id,username,linked_at FROM license_account_links"),
+    env.DB.prepare("INSERT OR IGNORE INTO license_account_jwts_v2 (activation_id,user_id,jwt_encrypted,jwt_fingerprint,jwt_masked,updated_at) SELECT j.activation_id,l.user_id,j.jwt_encrypted,j.jwt_fingerprint,j.jwt_masked,j.updated_at FROM license_account_jwts j JOIN license_account_links l ON l.activation_id=j.activation_id")
   ]);
   const columns = await env.DB.prepare("PRAGMA table_info(license_keys)").all();
   if (!(columns.results || []).some(column => column.name === "is_trial")) {
@@ -112,32 +120,31 @@ async function audit(env, keyId, action, detail = "") {
 async function admin(request, env, url) {
   if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
   await ensureAccountTables(env);
-  const jwtReveal = url.pathname.match(/^\/admin\/activations\/([a-f0-9]+)\/jwt$/);
+  const jwtReveal = url.pathname.match(/^\/admin\/activations\/([a-f0-9]+)\/accounts\/([A-Za-z0-9._:-]{1,128})\/jwt$/);
   if (request.method === "POST" && jwtReveal) {
     const input = await body(request);
     if (typeof input?.confirmSecret !== "string" || input.confirmSecret !== env.ADMIN_SECRET) return json({ error: "confirmation_failed" }, 403);
-    const row = await env.DB.prepare("SELECT jwt_encrypted FROM license_account_jwts WHERE activation_id=?").bind(jwtReveal[1]).first();
+    const row = await env.DB.prepare("SELECT jwt_encrypted FROM license_account_jwts_v2 WHERE activation_id=? AND user_id=?").bind(jwtReveal[1],jwtReveal[2]).first();
     if (!row) return json({ error: "jwt_not_found" }, 404);
     try { return json({ ok: true, jwt: await decryptLicenseKey(row.jwt_encrypted, env.ADMIN_SECRET) }); }
     catch { return json({ error: "jwt_decryption_failed" }, 500); }
   }
-  const usernameEdit = url.pathname.match(/^\/admin\/activations\/([a-f0-9]+)\/username$/);
+  const usernameEdit = url.pathname.match(/^\/admin\/activations\/([a-f0-9]+)\/accounts\/([A-Za-z0-9._:-]{1,128})\/username$/);
   if (request.method === "POST" && usernameEdit) {
     const input = await body(request);
     if (typeof input?.username !== "string" || input.username.trim().length > 80) return json({ error: "username_must_be_string_up_to_80_chars" }, 400);
-    const activationId = usernameEdit[1];
-    const linked = await env.DB.prepare("SELECT user_id FROM license_account_links WHERE activation_id=?").bind(activationId).first();
-    if (!linked) return json({ error: "account_not_linked" }, 404);
+    const [,activationId,userId] = usernameEdit;
     const username = input.username.trim();
-    await env.DB.prepare("UPDATE license_account_links SET username=? WHERE activation_id=?").bind(username, activationId).run();
+    const result = await env.DB.prepare("UPDATE license_account_links_v2 SET username=? WHERE activation_id=? AND user_id=?").bind(username,activationId,userId).run();
+    if (result.meta.changes !== 1) return json({ error: "account_not_linked" }, 404);
     const keyRow = await env.DB.prepare("SELECT key_id FROM license_activations WHERE id=?").bind(activationId).first();
-    await audit(env, keyRow?.key_id || null, "csgorun_username_updated", "user_id=" + linked.user_id + (username ? ", username=" + username : ", username cleared"));
-    return json({ ok: true, activationId, userId: linked.user_id, username });
+    await audit(env, keyRow?.key_id || null, "csgorun_username_updated", "user_id=" + userId + (username ? ", username=" + username : ", username cleared"));
+    return json({ ok: true, activationId, userId, username });
   }
   const userAction = url.pathname.match(/^\/admin\/users\/([A-Za-z0-9._:-]{1,128})\/(ban|unban)$/);
   if (request.method === "POST" && userAction) {
     const [, userId, action] = userAction;
-    const linked = await env.DB.prepare("SELECT username FROM license_account_links WHERE user_id=? ORDER BY linked_at DESC LIMIT 1").bind(userId).first();
+    const linked = await env.DB.prepare("SELECT username FROM license_account_links_v2 WHERE user_id=? ORDER BY linked_at DESC LIMIT 1").bind(userId).first();
     if (action === "ban") {
       await env.DB.prepare("INSERT INTO license_user_bans (user_id,username,banned_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,banned_at=excluded.banned_at").bind(userId, linked?.username || "", now()).run();
     } else {
@@ -145,7 +152,7 @@ async function admin(request, env, url) {
       if (!existingBan) return json({ error: "user_not_found" }, 404);
       await env.DB.prepare("DELETE FROM license_user_bans WHERE user_id=?").bind(userId).run();
     }
-    const keyRow = await env.DB.prepare("SELECT a.key_id FROM license_account_links l JOIN license_activations a ON a.id=l.activation_id WHERE l.user_id=? LIMIT 1").bind(userId).first();
+    const keyRow = await env.DB.prepare("SELECT a.key_id FROM license_account_links_v2 l JOIN license_activations a ON a.id=l.activation_id WHERE l.user_id=? LIMIT 1").bind(userId).first();
     await audit(env, keyRow?.key_id || null, action === "ban" ? "csgorun_user_banned" : "csgorun_user_unbanned", "user_id=" + userId);
     return json({ ok: true, action, userId });
   }
@@ -195,9 +202,9 @@ async function admin(request, env, url) {
     const result = await env.DB.prepare(`SELECT k.id,k.key_encrypted,k.activation_state,k.status,k.duration_days,k.is_trial,k.created_at,
       a.id AS activation_id,a.device_label,a.activated_at,a.expires_at,l.user_id,l.username,b.banned_at,j.jwt_masked,j.jwt_fingerprint
       FROM license_keys k LEFT JOIN license_activations a ON a.key_id=k.id
-      LEFT JOIN license_account_links l ON l.activation_id=a.id LEFT JOIN license_user_bans b ON b.user_id=l.user_id
-      LEFT JOIN license_account_jwts j ON j.activation_id=a.id
-      ORDER BY k.created_at DESC LIMIT 500`).all();
+      LEFT JOIN license_account_links_v2 l ON l.activation_id=a.id LEFT JOIN license_user_bans b ON b.user_id=l.user_id
+      LEFT JOIN license_account_jwts_v2 j ON j.activation_id=l.activation_id AND j.user_id=l.user_id
+      ORDER BY k.created_at DESC,l.linked_at ASC LIMIT 2000`).all();
     const keys = await Promise.all(result.results.map(async row => ({ ...row, key: await decryptLicenseKey(row.key_encrypted, env.ADMIN_SECRET) })));
     return json({ keys });
   }
@@ -231,34 +238,29 @@ async function client(request, env, url) {
     if (jwt.length < 40 || jwt.length > 16384 || jwt.split(".").length !== 3) return json({ error: "invalid_jwt" }, 400);
     const activation = await env.DB.prepare("SELECT a.id,a.key_id,a.device_hash,a.expires_at,k.status FROM license_activations a JOIN license_keys k ON k.id=a.key_id WHERE a.token_hash=?").bind(await sha256(licenseToken)).first();
     if (!activation || activation.status !== "active" || activation.device_hash !== deviceHash || (activation.expires_at !== null && activation.expires_at <= now())) return json({ error: "license_invalid" }, 403);
-    const existingLink = await env.DB.prepare("SELECT user_id,username FROM license_account_links WHERE activation_id=?").bind(activation.id).first();
-    if (userId && existingLink && existingLink.user_id !== userId) {
-      return json({ error: "license_already_linked_to_another_account" }, 409);
-    }
-
-    // A transient profile response without an ID must never replace the JWT
-    // already associated with a known account on this activation.
-    if (!userId && existingLink) {
-      return json({ ok: true, linked: true, tokenStored: false, userId: existingLink.user_id, username: existingLink.username, warning: "user_id_missing_existing_account_preserved" });
-    }
-
-    const encryptedJwt = await encryptLicenseKey(jwt, env.ADMIN_SECRET);
-    const fingerprint = await sha256(jwt);
-    const masked = jwt.slice(0, 12) + "…" + jwt.slice(-8);
-    await env.DB.prepare("INSERT INTO license_account_jwts (activation_id,jwt_encrypted,jwt_fingerprint,jwt_masked,updated_at) VALUES (?,?,?,?,?) ON CONFLICT(activation_id) DO UPDATE SET jwt_encrypted=excluded.jwt_encrypted,jwt_fingerprint=excluded.jwt_fingerprint,jwt_masked=excluded.jwt_masked,updated_at=excluded.updated_at").bind(activation.id,encryptedJwt,fingerprint,masked,now()).run();
-
-    if (!userId) return json({ ok: true, linked: false, tokenStored: true, warning: "user_id_missing" });
-
-    const result = await env.DB.prepare("INSERT INTO license_account_links (activation_id,user_id,username,linked_at) VALUES (?,?,?,?) ON CONFLICT(activation_id) DO UPDATE SET username=CASE WHEN excluded.username <> '' THEN excluded.username ELSE license_account_links.username END WHERE license_account_links.user_id=excluded.user_id").bind(activation.id,userId,username,now()).run();
-    if (result.meta.changes !== 1) return json({ error: "license_already_linked_to_another_account" }, 409);
-    if (!existingLink) {
-      await audit(env, activation.key_id, "csgorun_account_linked", "user_id=" + userId + (username ? ", username=" + username : ""));
-    } else if (username && username !== existingLink.username) {
-      await audit(env, activation.key_id, "csgorun_username_updated", "user_id=" + userId + ", username=" + username);
+    const existingLink = userId ? await env.DB.prepare("SELECT user_id,username FROM license_account_links_v2 WHERE activation_id=? AND user_id=?").bind(activation.id,userId).first() : null;
+    // Multi-account access is granted only to annual (365+ days) and perpetual keys.
+    const licenseInfo = await env.DB.prepare("SELECT duration_days FROM license_keys WHERE id=?").bind(activation.key_id).first();
+    const multiAccountAllowed = licenseInfo?.duration_days === null || (licenseInfo?.duration_days >= 365);
+    if (!userId) {
+      const anyLink = await env.DB.prepare("SELECT user_id,username FROM license_account_links_v2 WHERE activation_id=? LIMIT 1").bind(activation.id).first();
+      if (anyLink) return json({ ok: true, linked: true, tokenStored: false, userId: anyLink.user_id, username: anyLink.username, warning: "user_id_missing_existing_account_preserved" });
+      return json({ ok: true, linked: false, tokenStored: false, warning: "user_id_missing" });
     }
     const ban = await env.DB.prepare("SELECT user_id FROM license_user_bans WHERE user_id=?").bind(userId).first();
     if (ban) return json({ error: "user_banned" }, 403);
-    return json({ ok: true, linked: true, tokenStored: true, userId, username: username || existingLink?.username || "" });
+    const accountCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM license_account_links_v2 WHERE activation_id=?").bind(activation.id).first();
+    if (!existingLink && !multiAccountAllowed && (accountCount?.count || 0) >= 1) {
+      return json({ error: "license_multi_account_not_allowed", message: "Мультиаккаунт доступен только для годовых и бессрочных ключей." }, 403);
+    }
+    const encryptedJwt = await encryptLicenseKey(jwt, env.ADMIN_SECRET);
+    const fingerprint = await sha256(jwt);
+    const masked = jwt.slice(0, 12) + "…" + jwt.slice(-8);
+    await env.DB.prepare("INSERT INTO license_account_links_v2 (activation_id,user_id,username,linked_at) VALUES (?,?,?,?) ON CONFLICT(activation_id,user_id) DO UPDATE SET username=CASE WHEN excluded.username <> '' THEN excluded.username ELSE license_account_links_v2.username END").bind(activation.id,userId,username,now()).run();
+    await env.DB.prepare("INSERT INTO license_account_jwts_v2 (activation_id,user_id,jwt_encrypted,jwt_fingerprint,jwt_masked,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(activation_id,user_id) DO UPDATE SET jwt_encrypted=excluded.jwt_encrypted,jwt_fingerprint=excluded.jwt_fingerprint,jwt_masked=excluded.jwt_masked,updated_at=excluded.updated_at").bind(activation.id,userId,encryptedJwt,fingerprint,masked,now()).run();
+    if (!existingLink) await audit(env, activation.key_id, "csgorun_account_linked", "user_id=" + userId + (username ? ", username=" + username : ""));
+    else if (username && username !== existingLink.username) await audit(env, activation.key_id, "csgorun_username_updated", "user_id=" + userId + ", username=" + username);
+    return json({ ok: true, linked: true, tokenStored: true, userId, username: username || existingLink?.username || "", multiAccountAllowed });
   }
   if (request.method === "POST" && url.pathname === "/api/activate") {
     const key = typeof input.key === "string" ? input.key.trim().toUpperCase() : "";
@@ -283,10 +285,9 @@ async function client(request, env, url) {
   if (request.method === "POST" && url.pathname === "/api/validate") {
     const token = typeof input.token === "string" ? input.token : "";
     if (token.length < 32 || token.length > 256) return json({ valid: false, error: "invalid_token" }, 401);
-    const row = await env.DB.prepare(`SELECT k.status,k.is_trial,k.duration_days,a.device_hash,a.expires_at,b.user_id AS banned_user_id FROM license_activations a
-      JOIN license_keys k ON k.id=a.key_id LEFT JOIN license_account_links l ON l.activation_id=a.id
-      LEFT JOIN license_user_bans b ON b.user_id=l.user_id WHERE a.token_hash=?`).bind(await sha256(token)).first();
-    const valid = !!row && row.status === "active" && row.device_hash === deviceHash && !row.banned_user_id && (row.expires_at === null || row.expires_at > now());
+    const row = await env.DB.prepare(`SELECT k.status,k.is_trial,k.duration_days,a.device_hash,a.expires_at FROM license_activations a
+      JOIN license_keys k ON k.id=a.key_id WHERE a.token_hash=?`).bind(await sha256(token)).first();
+    const valid = !!row && row.status === "active" && row.device_hash === deviceHash && (row.expires_at === null || row.expires_at > now());
     return json({ valid, expiresAt: row?.expires_at ?? null, durationDays: row?.duration_days ?? null, isTrial: !!row && row.is_trial === 1 }, valid ? 200 : 403);
   }
   return json({ error: "not_found" }, 404);
