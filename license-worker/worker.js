@@ -278,16 +278,16 @@ async function client(request, env, url) {
     ]);
     if (activationResults[1].meta.changes !== 1) return json({ error: "key_unavailable" }, 409);
     await audit(env, row.id, "activated", deviceHash.slice(0, 12));
-    return json({ ok: true, token, expiresAt, isTrial: row.is_trial === 1 });
+    return json({ ok: true, token, expiresAt, durationDays: row.duration_days, isTrial: row.is_trial === 1 });
   }
   if (request.method === "POST" && url.pathname === "/api/validate") {
     const token = typeof input.token === "string" ? input.token : "";
     if (token.length < 32 || token.length > 256) return json({ valid: false, error: "invalid_token" }, 401);
-    const row = await env.DB.prepare(`SELECT k.status,k.is_trial,a.device_hash,a.expires_at,b.user_id AS banned_user_id FROM license_activations a
+    const row = await env.DB.prepare(`SELECT k.status,k.is_trial,k.duration_days,a.device_hash,a.expires_at,b.user_id AS banned_user_id FROM license_activations a
       JOIN license_keys k ON k.id=a.key_id LEFT JOIN license_account_links l ON l.activation_id=a.id
       LEFT JOIN license_user_bans b ON b.user_id=l.user_id WHERE a.token_hash=?`).bind(await sha256(token)).first();
     const valid = !!row && row.status === "active" && row.device_hash === deviceHash && !row.banned_user_id && (row.expires_at === null || row.expires_at > now());
-    return json({ valid, expiresAt: row?.expires_at ?? null, isTrial: !!row && row.is_trial === 1 }, valid ? 200 : 403);
+    return json({ valid, expiresAt: row?.expires_at ?? null, durationDays: row?.duration_days ?? null, isTrial: !!row && row.is_trial === 1 }, valid ? 200 : 403);
   }
   return json({ error: "not_found" }, 404);
 }
