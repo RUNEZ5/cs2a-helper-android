@@ -289,10 +289,14 @@ async function client(request, env, url) {
     const userId = typeof input.userId === "string" ? input.userId.trim() : "";
     if (token.length < 32 || token.length > 256) return json({ valid: false, error: "invalid_token" }, 401);
     if (userId.length > 128) return json({ valid: false, error: "invalid_user_id" }, 400);
-    const row = await env.DB.prepare(`SELECT k.status,k.is_trial,k.duration_days,a.device_hash,a.expires_at FROM license_activations a
+    const row = await env.DB.prepare(`SELECT a.id AS activation_id,k.status,k.is_trial,k.duration_days,a.device_hash,a.expires_at FROM license_activations a
       JOIN license_keys k ON k.id=a.key_id WHERE a.token_hash=?`).bind(await sha256(token)).first();
-    const banned = row && userId
-      ? await env.DB.prepare("SELECT user_id FROM license_user_bans WHERE user_id=?").bind(userId).first()
+    const banned = row
+      ? userId
+        ? await env.DB.prepare("SELECT user_id FROM license_user_bans WHERE user_id=?").bind(userId).first()
+        : await env.DB.prepare(`SELECT b.user_id FROM license_account_links_v2 l
+            JOIN license_user_bans b ON b.user_id=l.user_id
+            WHERE l.activation_id=? LIMIT 1`).bind(row.activation_id).first()
       : null;
     const valid = !!row && row.status === "active" && row.device_hash === deviceHash &&
       (row.expires_at === null || row.expires_at > now()) && !banned;
