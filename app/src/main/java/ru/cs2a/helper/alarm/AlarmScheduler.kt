@@ -67,13 +67,18 @@ object AlarmScheduler {
         mgr(ctx).cancel(pi)
     }
 
-    fun scheduleLottery(ctx: Context, lotteryId: Int, cycleMin: Long) {
+    fun scheduleLottery(
+        ctx: Context,
+        lotteryId: Int,
+        cycleMin: Long,
+        delayMillis: Long = cycleMin * 60_000L + 10_000L
+    ) {
         val pi = PendingIntent.getBroadcast(
             ctx, 2000 + lotteryId, Intent(ctx, AlarmReceiver::class.java)
                 .setAction(ACTION_LOTTERY).putExtra(EXTRA_LOTTERY_ID, lotteryId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val triggerAt = System.currentTimeMillis() + cycleMin * 60_000 + 10_000
+        val triggerAt = System.currentTimeMillis() + delayMillis.coerceAtLeast(10_000L)
         exact(ctx, triggerAt, pi)
     }
 
