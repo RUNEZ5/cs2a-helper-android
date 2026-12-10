@@ -190,34 +190,90 @@ object Api {
     }
 
     // ---------------- розыгрыши ----------------
-    // Единая очередь для ручного участия, массового автоучастия и будильников.
+    // Результат нужен планировщику: временные сетевые ошибки можно повторить,
+    // а невыполненные условия и постоянные 4xx не должны запускать бесконечные повторы.
+    enum class LotteryJoinOutcome {
+        SUCCESS, CONDITIONS_NOT_MET, RETRYABLE_ERROR, PERMANENT_ERROR
+    }
+
+    // Единая очередь для ручного участия, массового автоучастия и фоновых задач.
     private val lotteryJoinMutex = Mutex()
+
     suspend fun joinLottery(ctx: android.content.Context, item: Lottery): Boolean =
-        lotteryJoinMutex.withLock {
-            try {
-                performLotteryJoin(ctx, item)
-            } finally {
-                // Фиксируем попытку даже при сетевой ошибке, чтобы запуск приложения
-                // не дублировал один и тот же пропущенный запрос бесконечно.
-                TokenStore.setString("rafflesLastAttempt_" + item.id, System.currentTimeMillis().toString())
-                delay(100L)
+        joinLotteryDetailed(ctx, item) == LotteryJoinOutcome.SUCCESS
+
+    suspend fun joinLotteryDetailed(
+        ctx: android.content.Context,
+        item: Lottery
+    ): LotteryJoinOutcome = lotteryJoinMutex.withLock {
+        try {
+            performLotteryJoin(ctx, item)
+        } finally {
+            // Отмечаем попытку даже при сетевой ошибке, чтобы запуск приложения
+            // не дублировал один и тот же пропущенный цикл бесконечно.
+            TokenStore.setString("rafflesLastAttempt_" + item.id, System.currentTimeMillis().toString())
+            delay(100L)
+        }
+    }
+
+    private suspend fun performLotteryJoin(
+        ctx: android.content.Context,
+        item: Lottery
+    ): LotteryJoinOutcome {
+        val r = call("/lottery/join", "POST", JSONObject().put("lotteryId", item.id))
+        val root = r.data ?: JSONObject()
+        val data = unwrap(root)
+        val serverError = data.optString("error").ifBlank { root.optString("error") }
+
+        val outcome: LotteryJoinOutcome
+        val message: String
+        when {
+            r.unauthorized -> {
+                outcome = LotteryJoinOutcome.PERMANENT_ERROR
+                message = "ошибка: $AUTH_MSG"
+            }
+            serverError == "CONDITION_ERROR" -> {
+                outcome = LotteryJoinOutcome.CONDITIONS_NOT_MET
+                message = "условия розыгрыша ещё не выполнены ⚠️"
+            }
+            r.error != null || r.status == -1 -> {
+                outcome = LotteryJoinOutcome.RETRYABLE_ERROR
+                message = "временная сетевая ошибка: ${r.error ?: "HTTP ${r.status}"}"
+            }
+            r.status == 408 || r.status == 429 || r.status in 500..599 -> {
+                outcome = LotteryJoinOutcome.RETRYABLE_ERROR
+                message = "временная ошибка сервера: HTTP ${r.status}"
+            }
+            r.status == 403 -> {
+                outcome = LotteryJoinOutcome.PERMANENT_ERROR
+                message = "сервер отклонил участие (HTTP 403)"
+            }
+            r.status !in 200..299 -> {
+                outcome = LotteryJoinOutcome.PERMANENT_ERROR
+                message = "ошибка: HTTP ${r.status}" +
+                    if (serverError.isNotBlank()) " — $serverError" else ""
+            }
+            data.optBoolean("success", root.optBoolean("success", true)) == false ||
+                data.has("error") || root.has("error") -> {
+                outcome = LotteryJoinOutcome.PERMANENT_ERROR
+                message = "ошибка сервера: ${serverError.ifBlank { "запрос отклонён" }}"
+            }
+            else -> {
+                outcome = LotteryJoinOutcome.SUCCESS
+                message = "участвую ✅"
             }
         }
 
-    private suspend fun performLotteryJoin(ctx: android.content.Context, item: Lottery): Boolean {
-        val r = call("/lottery/join", "POST", JSONObject().put("lotteryId", item.id))
-        val d = r.data?.optJSONObject("data") ?: JSONObject()
-        val ok: Boolean
-        val msg: String
-        when {
-            r.unauthorized -> { ok = false; msg = "ошибка: $AUTH_MSG" }
-            d.optString("error") == "CONDITION_ERROR" -> { ok = false; msg = "условия розыгрыша ещё не выполнены ⚠️" }
-            r.status == 403 -> { ok = false; msg = "условия розыгрыша ещё не выполнены (403) ⚠️" }
-            d.optBoolean("success", true) == false || d.has("error") -> { ok = false; msg = "ошибка: ${d.optString("error").ifBlank { "HTTP ${r.status}" }}" }
-            r.status !in 0..399 || r.status == 0 -> { ok = false; msg = "ошибка: HTTP ${r.status}" }
-            else -> { ok = true; msg = "участвую ✅" }
-        }
-        Logs.add(ctx, "raffles", "${item.name}: $msg", if (ok) "ok" else if (msg.contains("услов")) "" else "bad")
-        return ok
+        Logs.add(
+            ctx,
+            "raffles",
+            "${item.name}: $message",
+            when (outcome) {
+                LotteryJoinOutcome.SUCCESS -> "ok"
+                LotteryJoinOutcome.CONDITIONS_NOT_MET -> ""
+                else -> "bad"
+            }
+        )
+        return outcome
     }
 }
