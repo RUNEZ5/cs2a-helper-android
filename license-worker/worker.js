@@ -251,14 +251,22 @@ async function client(request, env, url) {
     }
     const ban = await env.DB.prepare("SELECT user_id FROM license_user_bans WHERE user_id=?").bind(userId).first();
     if (ban) return json({ error: "user_banned" }, 403);
-    const accountCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM license_account_links_v2 WHERE activation_id=?").bind(activation.id).first();
-    if (!existingLink && !multiAccountAllowed && (accountCount?.count || 0) >= 1) {
+    // Enforce the one-account limit in the INSERT itself. A separate COUNT followed
+    // by INSERT is racy: two simultaneous requests could both observe zero accounts.
+    const linkResult = await env.DB.prepare(`INSERT INTO license_account_links_v2 (activation_id,user_id,username,linked_at)
+      SELECT ?,?,?,?
+      WHERE ?=1
+        OR EXISTS (SELECT 1 FROM license_account_links_v2 WHERE activation_id=? AND user_id=?)
+        OR NOT EXISTS (SELECT 1 FROM license_account_links_v2 WHERE activation_id=?)
+      ON CONFLICT(activation_id,user_id) DO UPDATE SET
+        username=CASE WHEN excluded.username <> '' THEN excluded.username ELSE license_account_links_v2.username END`)
+      .bind(activation.id,userId,username,now(),multiAccountAllowed ? 1 : 0,activation.id,userId,activation.id).run();
+    if (linkResult.meta.changes !== 1) {
       return json({ error: "license_multi_account_not_allowed", message: "Мультиаккаунт доступен только для годовых и бессрочных ключей." }, 403);
     }
     const encryptedJwt = await encryptLicenseKey(jwt, env.ADMIN_SECRET);
     const fingerprint = await sha256(jwt);
     const masked = jwt.slice(0, 12) + "…" + jwt.slice(-8);
-    await env.DB.prepare("INSERT INTO license_account_links_v2 (activation_id,user_id,username,linked_at) VALUES (?,?,?,?) ON CONFLICT(activation_id,user_id) DO UPDATE SET username=CASE WHEN excluded.username <> '' THEN excluded.username ELSE license_account_links_v2.username END").bind(activation.id,userId,username,now()).run();
     await env.DB.prepare("INSERT INTO license_account_jwts_v2 (activation_id,user_id,jwt_encrypted,jwt_fingerprint,jwt_masked,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(activation_id,user_id) DO UPDATE SET jwt_encrypted=excluded.jwt_encrypted,jwt_fingerprint=excluded.jwt_fingerprint,jwt_masked=excluded.jwt_masked,updated_at=excluded.updated_at").bind(activation.id,userId,encryptedJwt,fingerprint,masked,now()).run();
     if (!existingLink) await audit(env, activation.key_id, "csgorun_account_linked", "user_id=" + userId + (username ? ", username=" + username : ""));
     else if (username && username !== existingLink.username) await audit(env, activation.key_id, "csgorun_username_updated", "user_id=" + userId + ", username=" + username);
