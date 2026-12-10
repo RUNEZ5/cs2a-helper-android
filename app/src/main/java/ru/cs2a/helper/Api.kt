@@ -197,6 +197,9 @@ object Api {
             try {
                 performLotteryJoin(ctx, item)
             } finally {
+                // Фиксируем попытку даже при сетевой ошибке, чтобы запуск приложения
+                // не дублировал один и тот же пропущенный запрос бесконечно.
+                TokenStore.setString("rafflesLastAttempt_" + item.id, System.currentTimeMillis().toString())
                 delay(100L)
             }
         }
