@@ -25,15 +25,14 @@ android {
     // после переноса ключа в Secrets этот файл следует удалить отдельным коммитом.
     signingConfigs {
         create("release") {
-            val secretKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-            storeFile = if (!secretKeystorePath.isNullOrBlank()) {
-                file(secretKeystorePath)
-            } else {
-                file("debug.keystore")
-            }
-            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
-            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
+            val secretKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+            storeFile = if (secretKeystorePath != null) file(secretKeystorePath) else file("debug.keystore")
+
+            // GitHub Actions exposes unset secrets as empty strings, not null.
+            // Treat blank values as absent so the legacy signing credentials remain usable.
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "androiddebugkey"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "android"
         }
     }
 
