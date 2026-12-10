@@ -28,8 +28,14 @@ class AlarmReceiver : BroadcastReceiver() {
                         val item = LOTTERIES.find { it.id == id }
                         if (item != null) {
                             Logs.add(context, "raffles", "Запущено плановое участие: " + item.name, "")
-                            Api.joinLottery(context, item)
-                            if (TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)) AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+                            try {
+                                Api.joinLottery(context, item)
+                            } finally {
+                                // Не теряем цепочку расписания при исключении в сетевом запросе.
+                                if (TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)) {
+                                    AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+                                }
+                            }
                         }
                     }
                 }
