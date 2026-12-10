@@ -27,9 +27,23 @@ class AlarmReceiver : BroadcastReceiver() {
                         val id = intent.getIntExtra(AlarmScheduler.EXTRA_LOTTERY_ID, -1)
                         val item = LOTTERIES.find { it.id == id }
                         if (item != null) {
-                            Logs.add(context, "raffles", "Запущено плановое участие: " + item.name, "")
-                            Api.joinLottery(context, item)
-                            if (TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)) AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+                            val enabled = TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)
+                            if (enabled) {
+                                // Ставим страховочный следующий запуск ДО сети: даже если Android
+                                // завершит процесс во время HTTP-запроса, цепочка не оборвётся.
+                                AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+                                Logs.add(context, "raffles", "Запущено плановое участие: " + item.name, "")
+                                try {
+                                    Api.joinLottery(context, item)
+                                } finally {
+                                    // Переносим следующий цикл от завершения текущей попытки.
+                                    if (TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)) {
+                                        AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+                                    }
+                                }
+                            } else {
+                                AlarmScheduler.cancelLottery(context, item.id)
+                            }
                         }
                     }
                 }
