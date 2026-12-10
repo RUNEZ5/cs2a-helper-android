@@ -19,22 +19,27 @@ android {
         versionName = "1.0.$ciVersionCode"
     }
 
-    // Стабильный debug-keystore, зафиксированный в репозитории: без него каждый прогон CI
-    // подписывал apk новым случайным ключом (свой ~/.android/debug.keystore на каждой машине),
-    // и Android отказывался ставить «обновление», потому что сертификат не совпадал с уже
-    // установленным — «пакет конфликтует с уже существующим».
+    // Для совместимости с уже установленными APK сохраняем текущий сертификат подписи.
+    // CI может получать тот же keystore из GitHub Actions Secrets, не храня файл в репозитории.
+    // До настройки секретов оставлен временный fallback на исторический debug.keystore:
+    // после переноса ключа в Secrets этот файл следует удалить отдельным коммитом.
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        create("release") {
+            val secretKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            storeFile = if (!secretKeystorePath.isNullOrBlank()) {
+                file(secretKeystorePath)
+            } else {
+                file("debug.keystore")
+            }
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
         }
     }
