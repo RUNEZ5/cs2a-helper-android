@@ -32,6 +32,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.cs2a.helper.alarm.AlarmScheduler
@@ -49,6 +51,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    // Первичный проход автоучастия не должен отменяться при пересоздании Activity.
+    private val raffleAutomationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var selectedPromoResultsCategory = "activated"
     private var mainUiActive = false
     private val notifPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -785,10 +789,13 @@ class MainActivity : AppCompatActivity() {
                         if (enable) {
                             AlarmScheduler.scheduleLottery(this@MainActivity, item.id, item.cycleMin)
                             Logs.add(this@MainActivity, "raffles", "Включено автоучастие только для: " + item.name, "ok")
-                            lifecycleScope.launch {
-                                try { Api.joinLottery(this@MainActivity, item) }
-                                catch (e: Exception) { Logs.add(this@MainActivity, "raffles", item.name + ": ошибка участия — " + (e.message ?: e.javaClass.simpleName), "bad") }
-                                refreshLogs()
+                            raffleAutomationScope.launch {
+                                try {
+                                    Api.joinLottery(this@MainActivity, item)
+                                } catch (e: Exception) {
+                                    Logs.add(this@MainActivity, "raffles", item.name + ": ошибка участия — " + (e.message ?: e.javaClass.simpleName), "bad")
+                                }
+                                withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
                             }
                         } else {
                             AlarmScheduler.cancelLottery(this@MainActivity, item.id)
@@ -826,14 +833,20 @@ class MainActivity : AppCompatActivity() {
                 else AlarmScheduler.cancelLottery(this, item.id)
             }
             Logs.add(this, "raffles", if (on) "Включено общее автоучастие во всех " + LOTTERIES.size + " розыгрышах" else "Общее автоучастие выключено", "")
-            if (on) lifecycleScope.launch {
+            if (on) raffleAutomationScope.launch {
+                // Не привязываем массовый проход к lifecycle Activity: уход со страницы
+                // или пересоздание экрана не должны отменять оставшиеся запросы.
                 for (item in LOTTERIES) {
-                    try { Api.joinLottery(this@MainActivity, item) }
-                    catch (e: Exception) { Logs.add(this@MainActivity, "raffles", item.name + ": ошибка обработки — " + (e.message ?: e.javaClass.simpleName), "bad") }
-                    refreshLogs()
+                    if (!TokenStore.getBool("rafflesAuto")) break
+                    try {
+                        Api.joinLottery(this@MainActivity, item)
+                    } catch (e: Exception) {
+                        Logs.add(this@MainActivity, "raffles", item.name + ": ошибка обработки — " + (e.message ?: e.javaClass.simpleName), "bad")
+                    }
+                    withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
                 }
                 Logs.add(this@MainActivity, "raffles", "Первичный проход по всем розыгрышам завершён", "ok")
-                refreshLogs()
+                withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
             }
             refreshButtons(); refreshLogs()
         }
@@ -869,7 +882,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (overdueItems.isEmpty()) return
-        lifecycleScope.launch {
+        raffleAutomationScope.launch {
             for (item in overdueItems) {
                 // Проверяем состояние повторно: пользователь мог выключить автоучастие.
                 if (!TokenStore.getBool("rafflesAuto") && !TokenStore.getBool("rafflesAuto_" + item.id)) continue
@@ -880,7 +893,7 @@ class MainActivity : AppCompatActivity() {
                     Logs.add(this@MainActivity, "raffles", item.name + ": ошибка восстановления — " + (e.message ?: e.javaClass.simpleName), "bad")
                 }
             }
-            refreshLogs()
+            withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
         }
     }
 
