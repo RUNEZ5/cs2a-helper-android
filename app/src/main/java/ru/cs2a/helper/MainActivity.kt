@@ -837,6 +837,41 @@ class MainActivity : AppCompatActivity() {
             }
             refreshButtons(); refreshLogs()
         }
+        restoreRaffleAutomation()
+    }
+
+    // Восстанавливаем расписания при каждом входе в приложение.
+    // Если цикл действительно пропущен, выполняем одну догоняющую попытку.
+    private fun restoreRaffleAutomation() {
+        val enabled = LOTTERIES.filter { item ->
+            TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)
+        }
+        if (enabled.isEmpty()) return
+
+        lifecycleScope.launch {
+            val now = System.currentTimeMillis()
+            for (item in enabled) {
+                val interval = item.cycleMin * 60_000L
+                val lastAttempt = TokenStore.getString("rafflesLastAttempt_" + item.id).toLongOrNull() ?: 0L
+                val elapsed = if (lastAttempt > 0L) (now - lastAttempt).coerceAtLeast(0L) else Long.MAX_VALUE
+                val overdue = lastAttempt <= 0L || elapsed >= interval
+
+                if (overdue) {
+                    // Сначала ставим следующий запуск, затем пробуем догнать пропущенный цикл.
+                    AlarmScheduler.scheduleLottery(this@MainActivity, item.id, item.cycleMin)
+                    Logs.add(this@MainActivity, "raffles", "Восстановление автоучастия: пропущен цикл — " + item.name, "")
+                    try {
+                        Api.joinLottery(this@MainActivity, item)
+                    } catch (e: Exception) {
+                        Logs.add(this@MainActivity, "raffles", item.name + ": ошибка восстановления — " + (e.message ?: e.javaClass.simpleName), "bad")
+                    }
+                } else {
+                    val remaining = (interval - elapsed).coerceAtLeast(10_000L) + 10_000L
+                    AlarmScheduler.scheduleLottery(this@MainActivity, item.id, item.cycleMin, remaining)
+                }
+            }
+            refreshLogs()
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
