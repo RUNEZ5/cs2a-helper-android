@@ -29,3 +29,23 @@ CREATE INDEX IF NOT EXISTS idx_license_events_created ON license_events(created_
 CREATE TABLE IF NOT EXISTS license_account_links (activation_id TEXT PRIMARY KEY REFERENCES license_activations(id) ON DELETE CASCADE, user_id TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', linked_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_license_account_user ON license_account_links(user_id);
 CREATE TABLE IF NOT EXISTS license_user_bans (user_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', banned_at INTEGER NOT NULL);
+
+-- Multi-account links: only annual/perpetual keys are allowed to have more than one user_id.
+CREATE TABLE IF NOT EXISTS license_account_links_v2 (
+  activation_id TEXT NOT NULL REFERENCES license_activations(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  username TEXT NOT NULL DEFAULT '',
+  linked_at INTEGER NOT NULL,
+  PRIMARY KEY (activation_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_license_account_v2_user ON license_account_links_v2(user_id);
+CREATE TABLE IF NOT EXISTS license_account_jwts_v2 (
+  activation_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  jwt_encrypted TEXT NOT NULL,
+  jwt_fingerprint TEXT NOT NULL,
+  jwt_masked TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (activation_id, user_id),
+  FOREIGN KEY (activation_id, user_id) REFERENCES license_account_links_v2(activation_id, user_id) ON DELETE CASCADE
+);
