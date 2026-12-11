@@ -51,6 +51,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private val raffleCountdownViews = linkedMapOf<Int, TextView>()
+    private val raffleCountdownTick = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            for ((id, view) in raffleCountdownViews) {
+                val finish = TokenStore.getString("raffle_${id}_roundFinish").toLongOrNull() ?: 0L
+                view.text = when {
+                    finish <= 0L -> "СИНХРОНИЗАЦИЯ РАУНДА…"
+                    now >= finish -> "ИДЁТ ПРОКРУТКА"
+                    else -> {
+                        val seconds = ((finish - now) / 1000L).coerceAtLeast(0L)
+                        val days = seconds / 86400L
+                        val hours = (seconds % 86400L) / 3600L
+                        val minutes = (seconds % 3600L) / 60L
+                        val secs = seconds % 60L
+                        if (days > 0) String.format(Locale.US, "ДО КОНЦА: %dд %02d:%02d:%02d", days, hours, minutes, secs)
+                        else String.format(Locale.US, "ДО КОНЦА: %02d:%02d:%02d", hours, minutes, secs)
+                    }
+                }
+            }
+            handler.postDelayed(this, 1_000L)
+        }
+    }
+
     // Первичный проход автоучастия не должен отменяться при пересоздании Activity.
     private val raffleAutomationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var selectedPromoResultsCategory = "activated"
@@ -81,6 +105,11 @@ class MainActivity : AppCompatActivity() {
             stopLicensedServices()
             showLicenseScreen("Доступ к приложению отозван. Введите действующий лицензионный ключ.")
         }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(raffleCountdownTick)
+        super.onDestroy()
     }
 
     
@@ -690,6 +719,7 @@ class MainActivity : AppCompatActivity() {
         val list = findViewById<LinearLayout>(R.id.rafflesList)
         list.removeAllViews()
         val actionButtons = linkedMapOf<Int, Button>()
+        raffleCountdownViews.clear()
         val imageTargets = mutableListOf<Pair<ImageView, Lottery>>()
         val groups = listOf(
             "hour" to ("Розыгрыши каждый час" to "Для тех, кто постоянно онлайн!"),
@@ -771,6 +801,15 @@ class MainActivity : AppCompatActivity() {
                     text = LOTTERY_DEPOSIT_CONDITIONS[item.id].orEmpty(); textSize = 11f
                     setTextColor(0xFFB7C3FF.toInt()); setPadding(0, 0, 0, dp(8))
                 })
+                val countdown = TextView(this).apply {
+                    text = "СИНХРОНИЗАЦИЯ РАУНДА…"
+                    textSize = 11.5f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(0xFFFFC58A.toInt())
+                    setPadding(0, 0, 0, dp(8))
+                }
+                raffleCountdownViews[item.id] = countdown
+                info.addView(countdown)
                 val button = Button(this).apply {
                     textSize = 10.5f; isAllCaps = false
                     setTextColor(0xFF17182C.toInt())
@@ -787,18 +826,14 @@ class MainActivity : AppCompatActivity() {
                         val enable = !TokenStore.getBool(key)
                         TokenStore.setBool(key, enable)
                         if (enable) {
-                            AlarmScheduler.scheduleLottery(this@MainActivity, item.id, item.cycleMin)
-                            Logs.add(this@MainActivity, "raffles", "Включено автоучастие только для: " + item.name, "ok")
-                            raffleAutomationScope.launch {
-                                try {
-                                    Api.joinLottery(this@MainActivity, item)
-                                } catch (e: Exception) {
-                                    Logs.add(this@MainActivity, "raffles", item.name + ": ошибка участия — " + (e.message ?: e.javaClass.simpleName), "bad")
-                                }
-                                withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
-                            }
+                            TokenStore.setString("raffle_${item.id}_enabledAt", System.currentTimeMillis().toString())
+                            TokenStore.setString("raffle_${item.id}_terminalRound", "")
+                            TokenStore.setString("raffle_${item.id}_pendingRound", "")
+                            AlarmScheduler.scheduleLotteryAt(this@MainActivity, item.id, System.currentTimeMillis() + 1_000L)
+                            Logs.add(this@MainActivity, "raffles", "Автоучастие включено: первый допуск по личному расписанию для " + item.name, "ok")
                         } else {
-                            AlarmScheduler.cancelLottery(this@MainActivity, item.id)
+                            TokenStore.setString("raffle_${item.id}_pendingRound", "")
+                            AlarmScheduler.scheduleLotteryAt(this@MainActivity, item.id, System.currentTimeMillis() + 1_000L)
                             Logs.add(this@MainActivity, "raffles", "Отключено автоучастие для: " + item.name, "")
                         }
                         refreshButtons(); refreshLogs()
@@ -829,72 +864,28 @@ class MainActivity : AppCompatActivity() {
             TokenStore.setBool("rafflesAuto", on)
             for (item in LOTTERIES) {
                 TokenStore.setBool("rafflesAuto_" + item.id, false)
-                if (on) AlarmScheduler.scheduleLottery(this, item.id, item.cycleMin)
-                else AlarmScheduler.cancelLottery(this, item.id)
+                if (on) {
+                    TokenStore.setString("raffle_${item.id}_enabledAt", System.currentTimeMillis().toString())
+                    TokenStore.setString("raffle_${item.id}_terminalRound", "")
+                    TokenStore.setString("raffle_${item.id}_pendingRound", "")
+                } else {
+                    TokenStore.setString("raffle_${item.id}_pendingRound", "")
+                }
+                AlarmScheduler.scheduleLotteryAt(this, item.id, System.currentTimeMillis() + 1_000L)
             }
             Logs.add(this, "raffles", if (on) "Включено общее автоучастие во всех " + LOTTERIES.size + " розыгрышах" else "Общее автоучастие выключено", "")
-            if (on) raffleAutomationScope.launch {
-                // Не привязываем массовый проход к lifecycle Activity: уход со страницы
-                // или пересоздание экрана не должны отменять оставшиеся запросы.
-                for (item in LOTTERIES) {
-                    if (!TokenStore.getBool("rafflesAuto")) break
-                    try {
-                        Api.joinLottery(this@MainActivity, item)
-                    } catch (e: Exception) {
-                        Logs.add(this@MainActivity, "raffles", item.name + ": ошибка обработки — " + (e.message ?: e.javaClass.simpleName), "bad")
-                    }
-                    withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
-                }
-                Logs.add(this@MainActivity, "raffles", "Первичный проход по всем розыгрышам завершён", "ok")
-                withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
-            }
             refreshButtons(); refreshLogs()
         }
         restoreRaffleAutomation()
     }
 
-    // Восстанавливаем расписания при каждом входе в приложение.
-    // Если цикл действительно пропущен, выполняем одну догоняющую попытку.
+    // Таймеры раундов синхронизируются для всех карточек независимо от автоучастия.
     private fun restoreRaffleAutomation() {
-        val enabled = LOTTERIES.filter { item ->
-            TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)
+        for (item in LOTTERIES) {
+            AlarmScheduler.scheduleLotteryAt(this, item.id, System.currentTimeMillis() + 1_000L)
         }
-        if (enabled.isEmpty()) return
-
-        val now = System.currentTimeMillis()
-        val overdueItems = mutableListOf<Lottery>()
-
-        // Сначала синхронно восстанавливаем ВСЕ будильники. Это не зависит от того,
-        // останется ли Activity открытой и завершится ли догоняющий сетевой запрос.
-        for (item in enabled) {
-            val interval = item.cycleMin * 60_000L
-            val lastAttempt = TokenStore.getString("rafflesLastAttempt_" + item.id).toLongOrNull() ?: 0L
-            val elapsed = if (lastAttempt > 0L) (now - lastAttempt).coerceAtLeast(0L) else Long.MAX_VALUE
-            val overdue = lastAttempt <= 0L || elapsed >= interval
-
-            if (overdue) {
-                AlarmScheduler.scheduleLottery(this, item.id, item.cycleMin)
-                overdueItems.add(item)
-            } else {
-                val remaining = (interval - elapsed).coerceAtLeast(10_000L) + 10_000L
-                AlarmScheduler.scheduleLottery(this, item.id, item.cycleMin, remaining)
-            }
-        }
-
-        if (overdueItems.isEmpty()) return
-        raffleAutomationScope.launch {
-            for (item in overdueItems) {
-                // Проверяем состояние повторно: пользователь мог выключить автоучастие.
-                if (!TokenStore.getBool("rafflesAuto") && !TokenStore.getBool("rafflesAuto_" + item.id)) continue
-                Logs.add(this@MainActivity, "raffles", "Восстановление автоучастия: пропущен цикл — " + item.name, "")
-                try {
-                    Api.joinLottery(this@MainActivity, item)
-                } catch (e: Exception) {
-                    Logs.add(this@MainActivity, "raffles", item.name + ": ошибка восстановления — " + (e.message ?: e.javaClass.simpleName), "bad")
-                }
-            }
-            withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) refreshLogs() }
-        }
+        handler.removeCallbacks(raffleCountdownTick)
+        handler.post(raffleCountdownTick)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
