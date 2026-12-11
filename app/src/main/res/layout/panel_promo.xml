@@ -16,20 +16,17 @@
   <EditText android:id="@+id/promoPhone" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="phone" android:singleLine="true" android:textColor="@color/text" android:background="@color/bg" android:paddingHorizontal="12dp"/>
   <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="14dp" android:layout_marginBottom="4dp" android:background="@color/surface"/>
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ПОДТВЕРЖДЕНИЕ ВХОДА" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp" android:layout_marginTop="8dp"/>
-  <TextView style="@style/CardLabel" android:text="Код входа Telegram"/>
+  <TextView android:id="@+id/promoCodeLabel" style="@style/CardLabel" android:text="Код входа Telegram"/>
   <EditText android:id="@+id/promoLoginCode" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="number" android:singleLine="true" android:textColor="@color/text" android:background="@color/bg" android:paddingHorizontal="12dp"/>
   <Button android:id="@+id/promoSubmitCodeBtn" android:layout_width="match_parent" android:layout_height="48dp" android:text="Подтвердить код" android:layout_marginTop="6dp"/>
-  <TextView style="@style/CardLabel" android:text="Пароль двухэтапной аутентификации (если запрошен)"/>
+  <TextView android:id="@+id/promoPasswordLabel" style="@style/CardLabel" android:text="Пароль двухэтапной аутентификации (если запрошен)"/>
   <EditText android:id="@+id/promoPassword" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="textPassword" android:singleLine="true" android:textColor="@color/text" android:background="@color/bg" android:paddingHorizontal="12dp"/>
   <Button android:id="@+id/promoSubmitPasswordBtn" android:layout_width="match_parent" android:layout_height="48dp" android:text="Подтвердить пароль" android:layout_marginTop="6dp"/>
  </LinearLayout>
  <TextView style="@style/CardLabel" android:text="Параметры активации" android:layout_marginTop="18dp"/>
  <TextView style="@style/CardLabel" android:text="Зеркало для активации · выберите вручную"/>
  <Spinner android:id="@+id/promoMirror" android:layout_width="match_parent" android:layout_height="48dp"/>
- <TextView android:id="@+id/promoScanDaysLabel" style="@style/CardLabel" android:text="Период проверки истории · дней"/>
- <EditText android:id="@+id/promoScanDays" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="number" android:singleLine="true" android:hint="Например, 365" android:textColor="@color/text" android:background="@color/bg" android:paddingHorizontal="12dp"/>
- <TextView style="@style/CardLabel" android:text="Интервал между активациями · секунд"/>
- <EditText android:id="@+id/promoActivationInterval" android:layout_width="match_parent" android:layout_height="48dp" android:inputType="number" android:singleLine="true" android:hint="Например, 1" android:textColor="@color/text" android:background="@color/bg" android:paddingHorizontal="12dp"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Поиск истории: с 26.02.2026 · активации: фиксированный интервал 1 секунда" android:textColor="@color/textDim" android:textSize="12sp" android:layout_marginTop="8dp"/>
  <Button android:id="@+id/promoStartBtn" android:layout_width="match_parent" android:layout_height="50dp" android:text="Сохранить настройки и подключить Telegram" android:layout_marginTop="14dp"/>
  <LinearLayout android:id="@+id/promoHistoryScanCard" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="16dp" android:padding="12dp" android:background="@color/card">
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ПРОВЕРКА ИСТОРИИ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
