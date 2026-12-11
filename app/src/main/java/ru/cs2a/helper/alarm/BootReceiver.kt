@@ -17,7 +17,7 @@ class BootReceiver : BroadcastReceiver() {
         if (TokenStore.getBool("farmAuto")) AlarmScheduler.scheduleFarm(context)
         for (item in LOTTERIES) {
             if (TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_" + item.id)) {
-                AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
+                AlarmScheduler.scheduleLotteryAt(context, item.id, System.currentTimeMillis() + 1_000L)
             }
         }
         if (TokenStore.getBool("promoAuto")) PromoTelegramService.start(context)
