@@ -28,47 +28,22 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    // BroadcastReceiver должен быстро завершиться. Сетевой запрос выполняется WorkManager,
-    // который переживает закрытие Activity/процесса и поддерживает повтор временных ошибок.
+    // State synchronization and any due join run in the same isolated worker per raffle.
     private fun enqueueLotteryWork(context: Context, intent: Intent) {
         val id = intent.getIntExtra(AlarmScheduler.EXTRA_LOTTERY_ID, -1)
-        val item = LOTTERIES.find { it.id == id } ?: return
-        val enabled = TokenStore.getBool("rafflesAuto") ||
-            TokenStore.getBool("rafflesAuto_" + item.id)
-
-        if (!enabled) {
-            AlarmScheduler.cancelLottery(context, item.id)
-            return
-        }
-
-        // Следующий будильник устанавливается до постановки фоновой задачи.
-        AlarmScheduler.scheduleLottery(context, item.id, item.cycleMin)
-
+        if (LOTTERIES.none { it.id == id }) return
         val request = OneTimeWorkRequestBuilder<RaffleJoinWorker>()
-            .setInputData(workDataOf(RaffleJoinWorker.KEY_LOTTERY_ID to item.id))
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, TimeUnit.SECONDS)
+            .setInputData(workDataOf(RaffleJoinWorker.KEY_LOTTERY_ID to id))
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 5L, TimeUnit.SECONDS)
             .build()
-
         try {
             WorkManager.getInstance(context).enqueueUniqueWork(
-                RaffleJoinWorker.uniqueName(item.id),
-                ExistingWorkPolicy.KEEP,
-                request
+                RaffleJoinWorker.uniqueName(id), ExistingWorkPolicy.REPLACE, request
             )
-            Logs.add(context, "raffles", "Плановая задача поставлена в очередь: " + item.name, "")
         } catch (e: Exception) {
-            Logs.add(
-                context,
-                "raffles",
-                item.name + ": не удалось поставить фоновую задачу — " +
-                    (e.message ?: e.javaClass.simpleName),
-                "bad"
-            )
+            Logs.add(context, "raffles", "Не удалось запустить синхронизацию: " +
+                (e.message ?: e.javaClass.simpleName), "bad")
+            AlarmScheduler.scheduleLotteryAt(context, id, System.currentTimeMillis() + 5_000L)
         }
     }
 
