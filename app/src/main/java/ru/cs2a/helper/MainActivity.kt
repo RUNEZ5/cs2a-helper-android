@@ -107,6 +107,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onDestroy() {
+        handler.removeCallbacks(raffleCountdownTick)
+        super.onDestroy()
+    }
+
     
     private fun continueIntoApp() {
         setContentView(R.layout.activity_main)
