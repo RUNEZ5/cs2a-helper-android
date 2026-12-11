@@ -540,8 +540,6 @@ class MainActivity : AppCompatActivity() {
         val code = findViewById<EditText>(R.id.promoLoginCode)
         val password = findViewById<EditText>(R.id.promoPassword)
         val mirror = findViewById<Spinner>(R.id.promoMirror)
-        val scanDays = findViewById<EditText>(R.id.promoScanDays)
-        val activationInterval = findViewById<EditText>(R.id.promoActivationInterval)
 
         apiId.setText(TokenStore.getString("promoApiId"))
         apiHash.setText(TokenStore.getSecret("promoApiHash"))
@@ -549,11 +547,13 @@ class MainActivity : AppCompatActivity() {
         mirror.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PromoActivator.mirrors)
         val savedMirror = TokenStore.getString("promoMirror", "cs2a.run")
         mirror.setSelection(PromoActivator.mirrors.indexOf(savedMirror).coerceAtLeast(0))
-        scanDays.setText(TokenStore.getInt("promoScanDays", 7).toString())
-        activationInterval.setText(TokenStore.getInt("promoActivationIntervalSec", 1).toString())
+        code.visibility = View.GONE
+        findViewById<View>(R.id.promoCodeLabel).visibility = View.GONE
+        findViewById<Button>(R.id.promoSubmitCodeBtn).visibility = View.GONE
+        password.visibility = View.GONE
+        findViewById<View>(R.id.promoPasswordLabel).visibility = View.GONE
+        findViewById<Button>(R.id.promoSubmitPasswordBtn).visibility = View.GONE
         if (TokenStore.getBool("licenseIsTrial")) {
-            findViewById<View>(R.id.promoScanDaysLabel).visibility = View.GONE
-            scanDays.visibility = View.GONE
             findViewById<View>(R.id.promoHistoryScanCard).visibility = View.GONE
         }
 
@@ -602,10 +602,6 @@ class MainActivity : AppCompatActivity() {
         selectPromoResults(selectedPromoResultsCategory)
 
         findViewById<Button>(R.id.promoStartBtn).setOnClickListener {
-            val days = scanDays.text.toString().trim().toIntOrNull()
-            val interval = activationInterval.text.toString().trim().toIntOrNull()
-            if (days == null || days !in 1..36500) { Toast.makeText(this, "Период должен быть от 1 до 36500 дней", Toast.LENGTH_LONG).show(); return@setOnClickListener }
-            if (interval == null || interval !in 1..86400) { Toast.makeText(this, "Интервал должен быть от 1 до 86400 секунд", Toast.LENGTH_LONG).show(); return@setOnClickListener }
             val id = apiId.text.toString().trim().toIntOrNull()
             val hash = apiHash.text.toString().trim()
             val number = phone.text.toString().trim()
@@ -621,8 +617,6 @@ class MainActivity : AppCompatActivity() {
             TokenStore.saveSecret("promoApiHash", hash)
             TokenStore.saveSecret("promoPhone", number)
             TokenStore.setString("promoMirror", PromoActivator.mirrors[mirror.selectedItemPosition])
-            TokenStore.setInt("promoScanDays", days)
-            TokenStore.setInt("promoActivationIntervalSec", interval)
             TokenStore.setBool("promoAuto", false)
             TokenStore.setBool("promoScanRequested", false)
             PromoTelegramService.start(this)
@@ -1010,8 +1004,16 @@ class MainActivity : AppCompatActivity() {
                     if (TokenStore.getBool("spamHasTemplate")) "Формат записан ✅" else "Формат пока не записан — нажмите «Обучить формат»"
             }
             "promo" -> {
-                findViewById<TextView>(R.id.promoStatus).text =
-                    TokenStore.getString("promoStatus", "Остановлено").ifBlank { "Остановлено" }
+                val promoStatus = TokenStore.getString("promoStatus", "Остановлено").ifBlank { "Остановлено" }
+                findViewById<TextView>(R.id.promoStatus).text = promoStatus
+                val waitingCode = promoStatus.contains("отправил код", ignoreCase = true)
+                val waitingPassword = promoStatus.contains("требуется пароль", ignoreCase = true)
+                findViewById<View>(R.id.promoCodeLabel).visibility = if (waitingCode) View.VISIBLE else View.GONE
+                findViewById<EditText>(R.id.promoLoginCode).visibility = if (waitingCode) View.VISIBLE else View.GONE
+                findViewById<Button>(R.id.promoSubmitCodeBtn).visibility = if (waitingCode) View.VISIBLE else View.GONE
+                findViewById<View>(R.id.promoPasswordLabel).visibility = if (waitingPassword) View.VISIBLE else View.GONE
+                findViewById<EditText>(R.id.promoPassword).visibility = if (waitingPassword) View.VISIBLE else View.GONE
+                findViewById<Button>(R.id.promoSubmitPasswordBtn).visibility = if (waitingPassword) View.VISIBLE else View.GONE
                 findViewById<TextView>(R.id.promoLog).text = Logs.render(this, "promo")
                 findViewById<TextView>(R.id.promoResultsList).text = PromoActivator.historyForCategory(selectedPromoResultsCategory)
             }
