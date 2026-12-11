@@ -46,7 +46,7 @@ object PromoActivator {
     private val recentHistoryByAccount = HashMap<String, MutableMap<String, ArrayDeque<JSONObject>>>()
     @Volatile private var lastDispatchAt = 0L
     @Volatile private var blockedUntil = 0L
-    private fun minRequestIntervalMs(): Long = TokenStore.getInt("promoActivationIntervalSec", 1).coerceIn(1, 86400) * 1_000L
+    private fun minRequestIntervalMs(): Long = 1_000L
     private const val DEFAULT_RATE_LIMIT_WAIT_MS = 15_000L
 
     data class Result(val code: String, val activated: Boolean, val message: String, val status: Int)
