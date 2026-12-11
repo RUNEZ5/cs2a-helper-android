@@ -17,11 +17,6 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
         TokenStore.init(applicationContext)
         val id = inputData.getInt(KEY_LOTTERY_ID, -1)
         val item = LOTTERIES.find { it.id == id } ?: return Result.failure()
-        if (!enabled(id)) {
-            AlarmScheduler.cancelLottery(applicationContext, id)
-            return Result.success()
-        }
-
         val now = System.currentTimeMillis()
         return try {
             val round = Api.getLotteryRound(applicationContext, id)
@@ -47,7 +42,7 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
             val pendingRound = TokenStore.getString(key(id, "pendingRound"))
 
             // A transient POST failure is retried against the same observed round every 5s.
-            if (pendingRound == round.id) {
+            if (enabled(id) && pendingRound == round.id) {
                 val outcome = Api.joinLotteryDetailed(applicationContext, item)
                 when (outcome) {
                     Api.LotteryJoinOutcome.RETRYABLE_ERROR -> {
@@ -60,7 +55,7 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
                         logTerminal(item.name, outcome)
                     }
                 }
-            } else if (now >= dueAt && round.startAt >= dueAt && terminalRound != round.id) {
+            } else if (enabled(id) && now >= dueAt && round.startAt >= dueAt && terminalRound != round.id) {
                 // Do not join a round that began before the user's own schedule became due.
                 TokenStore.setString(key(id, "pendingRound"), round.id)
                 val outcome = Api.joinLotteryDetailed(applicationContext, item)
