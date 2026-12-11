@@ -241,19 +241,14 @@ class PromoTelegramService : Service() {
         historyCandidates.clear()
         historyScanJob = null
         TokenStore.setBool("promoScanRequested", false)
-        val days = TokenStore.getInt("promoScanDays", 7).coerceIn(1, 36500)
-        val cutoff = (System.currentTimeMillis() / 1000L) - days * 86400L
-        status("Первичная проверка истории канала за $days дн.")
+        // Fixed start of promo history: 26 February 2026, 00:00 UTC.
+        val cutoff = 1_772_064_000L
+        status("Проверяю историю канала с 26.02.2026")
         scanHistoryPage(0L, cutoff, 0)
     }
 
     private fun scanHistoryPage(fromMessageId: Long, cutoff: Long, scanned: Int) {
         if (historyScanCancelled) return
-        if (historyPagesScanned >= 100) {
-            historyScanStarted = false
-            status("Проверка остановлена: достигнут лимит 10 000 сообщений")
-            return
-        }
         val activeClient = client
         if (activeClient == null) {
             historyScanStarted = false
