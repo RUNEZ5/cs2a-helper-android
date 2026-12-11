@@ -38,7 +38,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .build()
         try {
             WorkManager.getInstance(context).enqueueUniqueWork(
-                RaffleJoinWorker.uniqueName(id), ExistingWorkPolicy.REPLACE, request
+                RaffleJoinWorker.uniqueName(id), ExistingWorkPolicy.KEEP, request
             )
         } catch (e: Exception) {
             Logs.add(context, "raffles", "Не удалось запустить синхронизацию: " +
