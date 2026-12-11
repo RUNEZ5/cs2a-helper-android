@@ -189,6 +189,40 @@ object Api {
         return apiError(result) == null
     }
 
+    data class LotteryRound(val id: String, val startAt: Long, val finishAt: Long)
+
+    suspend fun getLotteryRound(ctx: android.content.Context, lotteryId: Int): LotteryRound? {
+        val response = call("/lottery/state?mode=1", "GET")
+        if (response.error != null || response.unauthorized || response.status !in 200..299) {
+            throw IllegalStateException(response.error ?: if (response.unauthorized) AUTH_MSG else "HTTP ${response.status}")
+        }
+        val root = response.data ?: throw IllegalStateException("пустой ответ состояния розыгрышей")
+        val data = unwrap(root)
+        val categories = data.optJSONArray("categories")
+            ?: root.optJSONObject("data")?.optJSONArray("categories")
+            ?: throw IllegalStateException("сервер не вернул категории розыгрышей")
+        for (i in 0 until categories.length()) {
+            val lotteries = categories.optJSONObject(i)?.optJSONArray("lotteries") ?: continue
+            for (j in 0 until lotteries.length()) {
+                val lottery = lotteries.optJSONObject(j) ?: continue
+                if (lottery.optInt("id", -1) != lotteryId) continue
+                val round = lottery.optJSONObject("round") ?: return null
+                val id = round.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
+                val start = parseApiDate(round.optString("startAt"))
+                val finish = parseApiDate(round.optString("finishAt"))
+                if (start <= 0L || finish <= 0L) throw IllegalStateException("неверные даты раунда $id")
+                return LotteryRound(id, start, finish)
+            }
+        }
+        return null
+    }
+
+    private fun parseApiDate(value: String): Long = try {
+        java.time.Instant.parse(value).toEpochMilli()
+    } catch (_: Exception) {
+        0L
+    }
+
     // ---------------- розыгрыши ----------------
     // Результат нужен планировщику: временные сетевые ошибки можно повторить,
     // а невыполненные условия и постоянные 4xx не должны запускать бесконечные повторы.
