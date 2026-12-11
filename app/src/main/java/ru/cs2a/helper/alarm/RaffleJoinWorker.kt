@@ -92,7 +92,7 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
     }
 
     private fun enabled(id: Int) = TokenStore.getBool("rafflesAuto") || TokenStore.getBool("rafflesAuto_$id")
-    private fun key(id: Int, suffix: String) = "raffle_$id_$suffix"
+    private fun key(id: Int, suffix: String) = "raffle_${id}_$suffix"
 
     private fun logTerminal(name: String, outcome: Api.LotteryJoinOutcome) {
         if (outcome == Api.LotteryJoinOutcome.SUCCESS) return
