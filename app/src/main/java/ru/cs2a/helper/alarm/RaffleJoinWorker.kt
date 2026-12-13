@@ -54,7 +54,7 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
 
                 val attempts = TokenStore.getInt(key(id, "attemptCount"))
                 if (attempts >= MAX_JOIN_ATTEMPTS) {
-                    stopAfterLimit(item.name, round.id)
+                    stopAfterLimit(id, item.name, round.id)
                 } else {
                     // Счётчик сохраняется до POST: перезапуск процесса не обнулит лимит.
                     val currentAttempt = attempts + 1
@@ -121,21 +121,15 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
         }
     }
 
-    private fun stopAfterLimit(name: String, roundId: String) {
-        TokenStore.setString(keyFor(name, "terminalRound"), roundId)
-        TokenStore.setString(keyFor(name, "pendingRound"), "")
+    private fun stopAfterLimit(id: Int, name: String, roundId: String) {
+        TokenStore.setString(key(id, "terminalRound"), roundId)
+        TokenStore.setString(key(id, "pendingRound"), "")
         Logs.add(
             applicationContext,
             "raffles",
             "$name: участие не подтверждено после $MAX_JOIN_ATTEMPTS попыток с интервалом 5 секунд; повторы остановлены",
             "bad"
         )
-    }
-
-    // Ключ строится по ID каталога, а не по отображаемому названию.
-    private fun keyFor(name: String, suffix: String): String {
-        val id = LOTTERIES.firstOrNull { it.name == name }?.id ?: -1
-        return key(id, suffix)
     }
 
     private fun enabled(id: Int) =
