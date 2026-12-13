@@ -17,14 +17,17 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
         TokenStore.init(applicationContext)
         val id = inputData.getInt(KEY_LOTTERY_ID, -1)
         val item = LOTTERIES.find { it.id == id } ?: return Result.failure()
-        val now = System.currentTimeMillis()
         return try {
             val round = Api.getLotteryRound(applicationContext, id)
             if (round == null) {
-                AlarmScheduler.scheduleLotteryAt(applicationContext, id, now + POLL_RETRY_MS)
+                AlarmScheduler.scheduleLotteryAt(
+                    applicationContext, id, System.currentTimeMillis() + POLL_RETRY_MS
+                )
                 return Result.success()
             }
 
+            // Считать dueAt нужно после ответа сервера: запрос может идти до 20 секунд.
+            val now = System.currentTimeMillis()
             val previousId = TokenStore.getString(key(id, "roundId"))
             if (previousId != round.id) {
                 TokenStore.setString(key(id, "roundId"), round.id)
@@ -46,7 +49,9 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
                 val outcome = Api.joinLotteryDetailed(applicationContext, item)
                 when (outcome) {
                     Api.LotteryJoinOutcome.RETRYABLE_ERROR -> {
-                        AlarmScheduler.scheduleLotteryAt(applicationContext, id, now + POLL_RETRY_MS)
+                        AlarmScheduler.scheduleLotteryAt(
+                            applicationContext, id, System.currentTimeMillis() + POLL_RETRY_MS
+                        )
                         return Result.success()
                     }
                     else -> {
@@ -73,17 +78,21 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
             }
 
             // The next state check is tied to server finishAt, never to a guessed cycle.
-            val nextCheck = if (now < round.finishAt + ROLLOVER_WAIT_MS) {
+            // POST тоже может занять время; не планировать повтор от устаревшего now.
+            val completedAt = System.currentTimeMillis()
+            val nextCheck = if (completedAt < round.finishAt + ROLLOVER_WAIT_MS) {
                 round.finishAt + ROLLOVER_WAIT_MS
             } else {
-                now + POLL_RETRY_MS
+                completedAt + POLL_RETRY_MS
             }
             AlarmScheduler.scheduleLotteryAt(applicationContext, id, nextCheck)
             Result.success()
         } catch (e: Exception) {
             Logs.add(applicationContext, "raffles", item.name + ": ошибка синхронизации состояния — " +
                 (e.message ?: e.javaClass.simpleName) + "; повтор через 5 секунд", "bad")
-            AlarmScheduler.scheduleLotteryAt(applicationContext, id, now + POLL_RETRY_MS)
+            AlarmScheduler.scheduleLotteryAt(
+                applicationContext, id, System.currentTimeMillis() + POLL_RETRY_MS
+            )
             Result.success()
         }
     }
