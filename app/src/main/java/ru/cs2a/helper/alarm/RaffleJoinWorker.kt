@@ -81,7 +81,7 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
                                 )
                                 return Result.success()
                             }
-                            stopAfterLimit(item.name, round.id)
+                            stopAfterLimit(id, item.name, round.id)
                         }
                         Api.LotteryJoinOutcome.CONDITIONS_NOT_MET,
                         Api.LotteryJoinOutcome.PERMANENT_ERROR -> {
