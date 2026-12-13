@@ -191,30 +191,95 @@ object Api {
 
     data class LotteryRound(val id: String, val startAt: Long, val finishAt: Long)
 
-    suspend fun getLotteryRound(ctx: android.content.Context, lotteryId: Int): LotteryRound? {
-        val response = call("/lottery/state?mode=1", "GET")
-        if (response.error != null || response.unauthorized || response.status !in 200..299) {
-            throw IllegalStateException(response.error ?: if (response.unauthorized) AUTH_MSG else "HTTP ${response.status}")
-        }
-        val root = response.data ?: throw IllegalStateException("пустой ответ состояния розыгрышей")
-        val data = unwrap(root)
-        val categories = data.optJSONArray("categories")
-            ?: root.optJSONObject("data")?.optJSONArray("categories")
-            ?: throw IllegalStateException("сервер не вернул категории розыгрышей")
-        for (i in 0 until categories.length()) {
-            val lotteries = categories.optJSONObject(i)?.optJSONArray("lotteries") ?: continue
-            for (j in 0 until lotteries.length()) {
-                val lottery = lotteries.optJSONObject(j) ?: continue
-                if (lottery.optInt("id", -1) != lotteryId) continue
-                val round = lottery.optJSONObject("round") ?: return null
-                val id = round.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: return null
-                val start = parseApiDate(round.optString("startAt"))
-                val finish = parseApiDate(round.optString("finishAt"))
-                if (start <= 0L || finish <= 0L) throw IllegalStateException("неверные даты раунда $id")
-                return LotteryRound(id, start, finish)
+    private data class CachedLotteryRound(
+        val id: String,
+        val startAt: String,
+        val finishAt: String
+    )
+
+    // Все 25 розыгрышей используют один общий endpoint /lottery/state.
+    // Сериализуем чтение и на короткое время кэшируем общий ответ, чтобы
+    // одновременные WorkManager-задачи не открывали десятки HTTP/2 streams.
+    private val lotteryStateMutex = Mutex()
+    private var lotteryStateCacheAt = 0L
+    private var lotteryStateCacheToken: String? = null
+    private var lotteryStateCache: Map<Int, CachedLotteryRound?> = emptyMap()
+    private var lotteryStateCacheError: String? = null
+    private const val LOTTERY_STATE_CACHE_MS = 3_000L
+
+    suspend fun getLotteryRound(ctx: android.content.Context, lotteryId: Int): LotteryRound? =
+        lotteryStateMutex.withLock {
+            val token = TokenStore.jwt().orEmpty()
+            val now = System.currentTimeMillis()
+            val cacheIsFresh = lotteryStateCacheToken == token &&
+                now >= lotteryStateCacheAt &&
+                now - lotteryStateCacheAt <= LOTTERY_STATE_CACHE_MS
+
+            if (cacheIsFresh) {
+                lotteryStateCacheError?.let { throw IllegalStateException(it) }
+                return@withLock toLotteryRound(lotteryStateCache[lotteryId])
+            }
+
+            try {
+                val response = call("/lottery/state?mode=1", "GET")
+                if (response.error != null || response.unauthorized || response.status !in 200..299) {
+                    throw IllegalStateException(
+                        response.error ?: if (response.unauthorized) AUTH_MSG else "HTTP ${response.status}"
+                    )
+                }
+
+                val root = response.data ?: throw IllegalStateException("пустой ответ состояния розыгрышей")
+                val data = unwrap(root)
+                val categories = data.optJSONArray("categories")
+                    ?: root.optJSONObject("data")?.optJSONArray("categories")
+                    ?: throw IllegalStateException("сервер не вернул категории розыгрышей")
+
+                val rounds = HashMap<Int, CachedLotteryRound?>()
+                for (i in 0 until categories.length()) {
+                    val lotteries = categories.optJSONObject(i)?.optJSONArray("lotteries") ?: continue
+                    for (j in 0 until lotteries.length()) {
+                        val lottery = lotteries.optJSONObject(j) ?: continue
+                        val id = lottery.optInt("id", -1)
+                        if (id < 0) continue
+                        val round = lottery.optJSONObject("round")
+                        rounds[id] = if (round == null) {
+                            null
+                        } else {
+                            CachedLotteryRound(
+                                id = round.opt("id")?.toString()?.takeIf { it.isNotBlank() } ?: "",
+                                startAt = round.optString("startAt"),
+                                finishAt = round.optString("finishAt")
+                            )
+                        }
+                    }
+                }
+
+                lotteryStateCache = rounds
+                lotteryStateCacheToken = token
+                lotteryStateCacheAt = System.currentTimeMillis()
+                lotteryStateCacheError = null
+                toLotteryRound(rounds[lotteryId])
+            } catch (e: Exception) {
+                // Не запускаем 25 одинаковых запросов подряд, если общий endpoint
+                // временно недоступен. Все ожидающие workers получат ту же ошибку,
+                // а их штатный retry повторит запрос после короткого cooldown.
+                lotteryStateCache = emptyMap()
+                lotteryStateCacheToken = token
+                lotteryStateCacheAt = System.currentTimeMillis()
+                lotteryStateCacheError = e.message ?: e.javaClass.simpleName
+                throw e
             }
         }
-        return null
+
+    private fun toLotteryRound(round: CachedLotteryRound?): LotteryRound? {
+        if (round == null) return null
+        if (round.id.isBlank()) return null
+        val start = parseApiDate(round.startAt)
+        val finish = parseApiDate(round.finishAt)
+        if (start <= 0L || finish <= 0L) {
+            throw IllegalStateException("неверные даты раунда ${round.id}")
+        }
+        return LotteryRound(round.id, start, finish)
     }
 
     private fun parseApiDate(value: String): Long = try {
