@@ -66,7 +66,9 @@ class RaffleJoinWorker(appContext: Context, params: WorkerParameters) : Coroutin
                 val outcome = Api.joinLotteryDetailed(applicationContext, item)
                 when (outcome) {
                     Api.LotteryJoinOutcome.RETRYABLE_ERROR -> {
-                        AlarmScheduler.scheduleLotteryAt(applicationContext, id, now + POLL_RETRY_MS)
+                        AlarmScheduler.scheduleLotteryAt(
+                            applicationContext, id, System.currentTimeMillis() + POLL_RETRY_MS
+                        )
                         return Result.success()
                     }
                     else -> {
