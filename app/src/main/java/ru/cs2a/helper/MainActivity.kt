@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.cs2a.helper.alarm.AlarmScheduler
 import ru.cs2a.helper.spam.SpamForegroundService
+import ru.cs2a.helper.spam.SpamState
 import ru.cs2a.helper.update.UpdateManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -919,8 +920,9 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.spamStopBtn).setOnClickListener {
             val intent = Intent(this, SpamForegroundService::class.java).setAction(SpamForegroundService.ACTION_STOP)
-            startService(intent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         }
+        findViewById<TextView>(R.id.spamStatus).text = SpamState.status.value
     }
 
     // ---------------- Статус ----------------
@@ -1051,6 +1053,7 @@ class MainActivity : AppCompatActivity() {
             "farm" -> findViewById<TextView>(R.id.farmLog).text = Logs.render(this, "farm")
             "raffles" -> findViewById<TextView>(R.id.rafflesLog).text = Logs.render(this, "raffles")
             "spam" -> {
+                findViewById<TextView>(R.id.spamStatus).text = SpamState.status.value
                 findViewById<TextView>(R.id.spamLog).text = Logs.render(this, "spam")
             }
             "promo" -> {
