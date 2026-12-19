@@ -19,7 +19,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
+import org.json.JSONObject\nimport java.util.Locale
 import ru.cs2a.helper.App
 import ru.cs2a.helper.Logs
 import ru.cs2a.helper.MainActivity
@@ -81,17 +81,29 @@ class SpamForegroundService : Service() {
                 try {
                     val result = sendMessage(message, jwt)
                     if (result.stopped) {
-                        stopSpamLoop("Чат остановлен сайтом")
+                        stopSpamLoop("Сайт сообщил, что чат остановлен")
                         stopSelf()
                         break
                     }
-                    if (result.error != null) {
-                        val status = "Ошибка: ${result.error}"
-                        Logs.add(this@SpamForegroundService, "spam", result.error, "bad")
+                    if (result.banned) {
+                        stopSpamLoop("БАН В ЧАТЕ: " + (result.error ?: "сервер запретил отправку"))
+                        stopSelf()
+                        break
+                    }
+                    if (result.restricted) {
+                        val status = "Ограничение чата: " + (result.error ?: "пауза 30 сек.")
+                        Logs.add(this@SpamForegroundService, "spam", status, "bad")
                         SpamState.set(true, status)
                         updateNotification(status)
-                        delay(3_000L)
+                        delay(result.retryAfterMs.coerceIn(5_000L, 900_000L))
                         continue
+                    }
+                    if (result.error != null || !result.sent) {
+                        val reason = "Отправка не подтверждена: " + (result.error ?: "неизвестный ответ сервера")
+                        Logs.add(this@SpamForegroundService, "spam", reason, "bad")
+                        stopSpamLoop(reason)
+                        stopSelf()
+                        break
                     }
                     sentCount++
                     val time = timeFormat.format(Date())
@@ -113,7 +125,14 @@ class SpamForegroundService : Service() {
         }
     }
 
-    private data class SendResult(val stopped: Boolean = false, val error: String? = null)
+    private data class SendResult(
+        val stopped: Boolean = false,
+        val error: String? = null,
+        val sent: Boolean = false,
+        val banned: Boolean = false,
+        val restricted: Boolean = false,
+        val retryAfterMs: Long = 30_000L
+    )
 
     private fun sendMessage(message: String, jwt: String): SendResult {
         val payload = JSONObject().put("text", message)
@@ -130,15 +149,34 @@ class SpamForegroundService : Service() {
         return try {
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
-                if (response.code != 200) return SendResult(error = "HTTP ${response.code} — повтор через 3 сек.")
-                val json = try { JSONObject(body) } catch (_: Exception) { JSONObject() }
-                val data = json.optJSONObject("data")
-                if (data?.optBoolean("stopped", false) == true) SendResult(stopped = true) else SendResult()
+                val json = try { JSONObject(body) } catch (_: Exception) { null }
+                val text = (body + " " + (json?.toString() ?: "")).lowercase(Locale.ROOT)
+                val ban = Regex("\\b(banned|ban|muted|mute|blocked|blacklisted)\\b|забанен|заблокирован|бан в чате|запрещено писать").containsMatchIn(text)
+                val limited = response.code == 429 || Regex("rate.?limit|too many requests|too fast|cooldown|slow down|flood|ограничени|слишком часто|слишком быстро|подождите|флуд|лимит сообщений").containsMatchIn(text)
+                if (json?.optBoolean("stopped", false) == true || json?.optJSONObject("data")?.optBoolean("stopped", false) == true)
+                    return SendResult(stopped = true)
+                if (ban || response.code == 403)
+                    return SendResult(error = body.take(180).ifBlank { "HTTP ${response.code}: доступ к чату запрещён" }, banned = true)
+                if (limited) {
+                    val retry = json?.optLong("retryAfter", 30L)?.takeIf { it > 0 } ?: 30L
+                    return SendResult(error = body.take(180).ifBlank { "слишком частые сообщения" }, restricted = true, retryAfterMs = (retry * 1000L).coerceIn(5_000L, 900_000L))
+                }
+                if (response.code == 401) return SendResult(error = "Авторизация отклонена (HTTP 401)")
+                if (!response.isSuccessful) return SendResult(error = "HTTP ${response.code}: " + body.take(180))
+                val confirmed = json?.let { root ->
+                    val keys = listOf("success", "ok", "sent", "accepted", "created")
+                    keys.any { root.opt(it) == true || root.optJSONObject("data")?.opt(it) == true } ||
+                        listOf("status", "state", "result").any {
+                            root.optString(it).lowercase(Locale.ROOT) in setOf("success", "ok", "sent", "accepted", "created")
+                        }
+                } ?: (text.contains("success") || text.contains("sent") || text.contains("успешно"))
+                if (confirmed) SendResult(sent = true)
+                else SendResult(error = "HTTP ${response.code}, но сервер не подтвердил отправку: " + body.take(220).ifBlank { "(пустой ответ)" })
             }
         } catch (_: java.net.SocketTimeoutException) {
-            SendResult(error = "Таймаут — повтор через 3 сек.")
+            SendResult(error = "Таймаут ответа сервера")
         } catch (_: java.io.IOException) {
-            SendResult(error = "Ошибка подключения — повтор через 3 сек.")
+            SendResult(error = "Ошибка подключения к серверу")
         }
     }
 
@@ -148,7 +186,7 @@ class SpamForegroundService : Service() {
         loopJob?.cancel()
         loopJob = null
         SpamState.set(false, reason)
-        if (wasRunning) Logs.add(this, "spam", "Спамер остановлен: $reason", if (reason.contains("ошиб", true)) "bad" else "")
+        if (wasRunning) Logs.add(this, "spam", "Спамер остановлен: $reason", if (reason.contains("ошиб", true) || reason.contains("бан", true) || reason.contains("не подтвержд", true)) "bad" else "")
         updateNotification(reason)
     }
 
