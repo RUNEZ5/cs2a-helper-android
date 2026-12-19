@@ -7,27 +7,59 @@
     android:padding="18dp"
     android:layout_marginBottom="10dp">
 
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Настрой отправку один раз — дальше приложение будет использовать сохранённый формат." android:textColor="@color/textDim" android:textSize="12sp" android:layout_marginBottom="12dp" />
-    <Button android:id="@+id/spamTeachBtn" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Обучить формат (открыть чат)" />
-    <TextView android:id="@+id/spamTplStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Формат пока не записан" android:textColor="@color/textDim" android:textSize="12sp" android:layout_marginTop="4dp" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Отправка выполняется напрямую через API чата. Формат не нужно обучать или записывать."
+        android:textColor="@color/textDim"
+        android:textSize="12sp"
+        android:layout_marginBottom="12dp" />
 
     <TextView style="@style/CardLabel" android:text="Сообщение" />
-    <EditText android:id="@+id/spamText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text" android:background="@drawable/panel_surface" android:padding="10dp" />
+    <EditText
+        android:id="@+id/spamText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/text"
+        android:background="@drawable/panel_surface"
+        android:padding="10dp" />
 
-    <TextView style="@style/CardLabel" android:text="Пауза, мс" />
-    <EditText android:id="@+id/spamDelay" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number" android:text="1900" android:textColor="@color/text" android:background="@color/card" android:padding="10dp" />
+    <TextView style="@style/CardLabel" android:text="Интервал (мс), минимум 500" />
+    <EditText
+        android:id="@+id/spamDelay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:inputType="number"
+        android:text="1900"
+        android:textColor="@color/text"
+        android:background="@color/card"
+        android:padding="10dp" />
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="10dp">
-        <Button android:id="@+id/spamStartBtn" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Запустить" />
-        <Button android:id="@+id/spamStopBtn" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Стоп" android:layout_marginStart="8dp" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="10dp">
+        <Button
+            android:id="@+id/spamStartBtn"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="Запустить" />
+        <Button
+            android:id="@+id/spamStopBtn"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="Стоп"
+            android:layout_marginStart="8dp" />
     </LinearLayout>
 
-    <TextView android:id="@+id/spamStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Остановлено" android:textColor="@color/textDim" android:layout_marginTop="8dp" />
-    <androidx.core.widget.NestedScrollView
+    <TextView
+        android:id="@+id/spamStatus"
         android:layout_width="match_parent"
-        android:layout_height="180dp"
-        android:fillViewport="true"
-        android:overScrollMode="ifContentScrolls">
-        <TextView android:id="@+id/spamLog" style="@style/LogText" android:text="" />
-    </androidx.core.widget.NestedScrollView>
+        android:layout_height="wrap_content"
+        android:text="Остановлено"
+        android:textColor="@color/textDim"
+        android:layout_marginTop="8dp" />
 </LinearLayout>
