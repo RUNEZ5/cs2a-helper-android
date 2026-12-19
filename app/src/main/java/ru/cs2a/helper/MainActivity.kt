@@ -547,12 +547,8 @@ class MainActivity : AppCompatActivity() {
         mirror.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, PromoActivator.mirrors)
         val savedMirror = TokenStore.getString("promoMirror", "cs2a.run")
         mirror.setSelection(PromoActivator.mirrors.indexOf(savedMirror).coerceAtLeast(0))
-        code.visibility = View.GONE
-        findViewById<View>(R.id.promoCodeLabel).visibility = View.GONE
-        findViewById<Button>(R.id.promoSubmitCodeBtn).visibility = View.GONE
-        password.visibility = View.GONE
-        findViewById<View>(R.id.promoPasswordLabel).visibility = View.GONE
-        findViewById<Button>(R.id.promoSubmitPasswordBtn).visibility = View.GONE
+        // Restore the pending Telegram authorization step after Activity recreation.
+        refreshPromoAuthUi()
         if (TokenStore.getBool("licenseIsTrial")) {
             findViewById<View>(R.id.promoHistoryScanCard).visibility = View.GONE
         }
@@ -991,6 +987,25 @@ class MainActivity : AppCompatActivity() {
             if (TokenStore.getBool("spamHasTemplate")) "Формат записан ✅" else "Формат пока не записан — нажмите «Обучить формат»"
     }
 
+    private fun refreshPromoAuthUi(promoStatus: String? = null) {
+        val status = promoStatus ?: TokenStore.getString("promoStatus", "")
+        val stage = TokenStore.getString("promoAuthStage").ifBlank {
+            when {
+                status.contains("отправил код", ignoreCase = true) -> "code"
+                status.contains("требуется пароль", ignoreCase = true) -> "password"
+                else -> "none"
+            }
+        }
+        val waitingCode = stage == "code"
+        val waitingPassword = stage == "password"
+        findViewById<View>(R.id.promoCodeLabel).visibility = if (waitingCode) View.VISIBLE else View.GONE
+        findViewById<EditText>(R.id.promoLoginCode).visibility = if (waitingCode) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.promoSubmitCodeBtn).visibility = if (waitingCode) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.promoPasswordLabel).visibility = if (waitingPassword) View.VISIBLE else View.GONE
+        findViewById<EditText>(R.id.promoPassword).visibility = if (waitingPassword) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.promoSubmitPasswordBtn).visibility = if (waitingPassword) View.VISIBLE else View.GONE
+    }
+
     private fun refreshLoop() {
         if (!mainUiActive) return
         refreshStatus()
@@ -1006,14 +1021,7 @@ class MainActivity : AppCompatActivity() {
             "promo" -> {
                 val promoStatus = TokenStore.getString("promoStatus", "Остановлено").ifBlank { "Остановлено" }
                 findViewById<TextView>(R.id.promoStatus).text = promoStatus
-                val waitingCode = promoStatus.contains("отправил код", ignoreCase = true)
-                val waitingPassword = promoStatus.contains("требуется пароль", ignoreCase = true)
-                findViewById<View>(R.id.promoCodeLabel).visibility = if (waitingCode) View.VISIBLE else View.GONE
-                findViewById<EditText>(R.id.promoLoginCode).visibility = if (waitingCode) View.VISIBLE else View.GONE
-                findViewById<Button>(R.id.promoSubmitCodeBtn).visibility = if (waitingCode) View.VISIBLE else View.GONE
-                findViewById<View>(R.id.promoPasswordLabel).visibility = if (waitingPassword) View.VISIBLE else View.GONE
-                findViewById<EditText>(R.id.promoPassword).visibility = if (waitingPassword) View.VISIBLE else View.GONE
-                findViewById<Button>(R.id.promoSubmitPasswordBtn).visibility = if (waitingPassword) View.VISIBLE else View.GONE
+                refreshPromoAuthUi(promoStatus)
                 findViewById<TextView>(R.id.promoLog).text = Logs.render(this, "promo")
                 findViewById<TextView>(R.id.promoResultsList).text = PromoActivator.historyForCategory(selectedPromoResultsCategory)
             }
