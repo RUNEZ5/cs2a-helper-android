@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.cs2a.helper.alarm.AlarmScheduler
 import ru.cs2a.helper.spam.SpamForegroundService
+import ru.cs2a.helper.spam.SpamState
 import ru.cs2a.helper.update.UpdateManager
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -138,6 +139,7 @@ class MainActivity : AppCompatActivity() {
             if (result.valid) {
                 TokenStore.setString("licenseLastValidated", System.currentTimeMillis().toString())
                 TokenStore.setBool("licenseIsTrial", result.isTrial)
+                result.multiAccountAllowed?.let { TokenStore.setBool("licenseMultiAccountAllowed", it) }
                 continueIntoApp()
             } else {
                 val last = TokenStore.getString("licenseLastValidated").toLongOrNull() ?: 0L
@@ -211,6 +213,7 @@ class MainActivity : AppCompatActivity() {
                 if (result.valid && !result.token.isNullOrBlank()) {
                     TokenStore.saveSecret("licenseToken", result.token)
                     TokenStore.setBool("licenseIsTrial", result.isTrial)
+                    result.multiAccountAllowed?.let { TokenStore.setBool("licenseMultiAccountAllowed", it) }
                     TokenStore.setString("licenseLastValidated", System.currentTimeMillis().toString())
                     Toast.makeText(this@MainActivity, "Лицензия успешно активирована", Toast.LENGTH_LONG).show()
                     continueIntoApp()
@@ -259,6 +262,7 @@ class MainActivity : AppCompatActivity() {
                 if (result.valid) {
                     TokenStore.setString("licenseLastValidated", System.currentTimeMillis().toString())
                     TokenStore.setBool("licenseIsTrial", result.isTrial)
+                    result.multiAccountAllowed?.let { TokenStore.setBool("licenseMultiAccountAllowed", it) }
                     scheduleLicenseRecheck()
                 } else {
                     val last = TokenStore.getString("licenseLastValidated").toLongOrNull() ?: 0L
@@ -449,7 +453,7 @@ class MainActivity : AppCompatActivity() {
         val page = when (name) {
             "farm" -> "Ферма" to "Ежедневные награды и автоматизация"
             "raffles" -> "Розыгрыши" to "Автоматическое участие и расписание"
-            "spam" -> "Чат-активность" to "Управление сообщениями и шаблоном"
+            "spam" -> "Чат" to "Отправка сообщений"
             "promo" -> "Промокоды" to "Поиск, проверка и активация"
             "status" -> "Статус и настройки" to "Аккаунт, обслуживание и диагностика"
             "about" -> "О разработчике" to ""
@@ -891,37 +895,42 @@ class MainActivity : AppCompatActivity() {
         })
 
         val delayEdit = findViewById<EditText>(R.id.spamDelay)
-        delayEdit.setText(TokenStore.getInt("spamDelay", 1900).toString())
+        delayEdit.setText(TokenStore.getInt("spamDelay", 1900).coerceAtLeast(500).toString())
         delayEdit.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { s?.toString()?.toIntOrNull()?.let { TokenStore.setInt("spamDelay", it) } }
+            override fun afterTextChanged(s: Editable?) {
+                s?.toString()?.toIntOrNull()?.let { TokenStore.setInt("spamDelay", it.coerceAtLeast(500)) }
+            }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
 
-        findViewById<Button>(R.id.spamTeachBtn).setOnClickListener {
-            startActivity(Intent(this, LoginActivity::class.java))
-        }
-
         findViewById<Button>(R.id.spamStartBtn).setOnClickListener {
             if (TokenStore.getString("spamText").isBlank()) {
-                Toast.makeText(this, "Введите сообщение", Toast.LENGTH_SHORT).show(); return@setOnClickListener
+                Toast.makeText(this, "Введите сообщение", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
             }
-            if (!TokenStore.getBool("spamHasTemplate")) {
-                Toast.makeText(this, "Сначала обучите формат отправки", Toast.LENGTH_LONG).show(); return@setOnClickListener
+            if (!TokenStore.isApiTokenValid()) {
+                Toast.makeText(this, "Сначала войдите на cs2a.run и получите действующий JWT", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
             }
             val intent = Intent(this, SpamForegroundService::class.java).setAction(SpamForegroundService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         }
         findViewById<Button>(R.id.spamStopBtn).setOnClickListener {
             val intent = Intent(this, SpamForegroundService::class.java).setAction(SpamForegroundService.ACTION_STOP)
-            startService(intent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         }
+        findViewById<TextView>(R.id.spamStatus).text = SpamState.status.value
     }
 
     // ---------------- Статус ----------------
     private fun setupStatus() {
         findViewById<Button>(R.id.loginBtn).setOnClickListener { startActivity(Intent(this, LoginActivity::class.java)) }
+        val jwtPasteVisible = TokenStore.getBool("licenseMultiAccountAllowed", false)
+        findViewById<View>(R.id.jwtPasteLabel).visibility = if (jwtPasteVisible) View.VISIBLE else View.GONE
         val jwtInput = findViewById<EditText>(R.id.jwtPasteInput)
+        jwtInput.visibility = if (jwtPasteVisible) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.saveJwtBtn).visibility = if (jwtPasteVisible) View.VISIBLE else View.GONE
         jwtInput.setText("")
         findViewById<Button>(R.id.saveJwtBtn).setOnClickListener {
             val pasted = jwtInput.text.toString().trim()
@@ -1006,9 +1015,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshLogs() {
         findViewById<TextView>(R.id.farmLog).text = Logs.render(this, "farm")
         findViewById<TextView>(R.id.rafflesLog).text = Logs.render(this, "raffles")
-        findViewById<TextView>(R.id.spamLog).text = Logs.render(this, "spam")
-        findViewById<TextView>(R.id.spamTplStatus).text =
-            if (TokenStore.getBool("spamHasTemplate")) "Формат записан ✅" else "Формат пока не записан — нажмите «Обучить формат»"
+        findViewById<TextView>(R.id.spamStatus).text = SpamState.status.value
     }
 
     private fun refreshPromoAuthUi(promoStatus: String? = null) {
@@ -1038,9 +1045,7 @@ class MainActivity : AppCompatActivity() {
             "farm" -> findViewById<TextView>(R.id.farmLog).text = Logs.render(this, "farm")
             "raffles" -> findViewById<TextView>(R.id.rafflesLog).text = Logs.render(this, "raffles")
             "spam" -> {
-                findViewById<TextView>(R.id.spamLog).text = Logs.render(this, "spam")
-                findViewById<TextView>(R.id.spamTplStatus).text =
-                    if (TokenStore.getBool("spamHasTemplate")) "Формат записан ✅" else "Формат пока не записан — нажмите «Обучить формат»"
+                findViewById<TextView>(R.id.spamStatus).text = SpamState.status.value
             }
             "promo" -> {
                 val promoStatus = TokenStore.getString("promoStatus", "Остановлено").ifBlank { "Остановлено" }

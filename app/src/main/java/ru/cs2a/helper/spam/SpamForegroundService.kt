@@ -9,177 +9,139 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.core.app.NotificationCompat
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import ru.cs2a.helper.App
-import ru.cs2a.helper.Logs
 import ru.cs2a.helper.MainActivity
-import ru.cs2a.helper.LicenseManager
-import ru.cs2a.helper.ORIGIN
 import ru.cs2a.helper.R
 import ru.cs2a.helper.TokenStore
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.TimeUnit
 
-// Фоновая служба со скрытым WebView: открывает cs2a.run, внедряет cs2a_inject.js и повторяет
-// тот же цикл отправки, что spamLoop() в background.js расширения. WebView нужен, потому что
-// только живая страница сайта знает актуальный формат WebSocket/HTTP-запроса чата — его нельзя
-// надёжно собрать заново на чистом Kotlin.
+/**
+ * Фоновая отправка по тому же прямому HTTP-запросу, что и cs2run_spamer.py.
+ * Не обучает и не сохраняет шаблоны, не ведёт счётчик/историю отправок.
+ */
 class SpamForegroundService : Service() {
-    private var webView: WebView? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val reqSeq = AtomicInteger(1)
-    private val pending = HashMap<Int, (String) -> Unit>()
-
-    private var running = false
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .build()
+    @Volatile private var running = false
     private var loopToken = 0
-    private var fails = 0
-    private var warns = 0
-    private var sent = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         TokenStore.init(this)
-        startForeground(NOTIF_ID, buildNotification("Служба спама запущена"))
-        when (intent?.action) {
-            ACTION_STOP -> { stopSpamLoop("Остановлено вручную"); stopSelf(); return START_NOT_STICKY }
-            else -> ensureWebView()
+        startForeground(NOTIF_ID, buildNotification("Подготовка…"))
+        if (intent?.action == ACTION_STOP) {
+            stopSpamLoop("Остановлено вручную")
+            stopSelf()
+            return START_NOT_STICKY
         }
+        startSpamLoop()
         return START_STICKY
     }
 
-    private fun ensureWebView() {
-        if (webView != null) { startIfConfigured(); return }
-        val wv = WebView(this)
-        wv.settings.javaScriptEnabled = true
-        wv.settings.domStorageEnabled = true
-        wv.addJavascriptInterface(Bridge(), "AndroidBridge")
-        wv.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String?) {
-                val js = assets.open("cs2a_inject.js").bufferedReader().use { it.readText() }
-                view.evaluateJavascript(js, null)
-                val tplJson = TokenStore.getString("spamTplJson")
-                if (tplJson.isNotBlank()) view.evaluateJavascript("window.__cs2aImportTpl(${jsStr(tplJson)});", null)
-                handler.postDelayed({ startIfConfigured() }, 800)
-            }
-        }
-        wv.loadUrl(ORIGIN)
-        webView = wv
-    }
-
-    private fun startIfConfigured() {
-        val text = TokenStore.getString("spamText")
-        if (text.isBlank()) return
-        if (running) return
-        startSpamLoop()
-    }
-
     private fun startSpamLoop() {
+        if (running) return
+        val message = TokenStore.getString("spamText")
+        if (message.isBlank()) {
+            stopSpamLoop("Введите сообщение")
+            return
+        }
+        if (!TokenStore.isApiTokenValid()) {
+            stopSpamLoop("Нет действующего JWT — войдите на cs2a.run")
+            return
+        }
         running = true
         loopToken++
-        fails = 0; warns = 0; sent = 0
-        val stopRe = TokenStore.getString("stopRe")
-        callJs("window.__cs2aConfig(true, ${jsStr(stopRe)});")
-        Logs.add(this, "spam", "Старт", "")
+        setStatus("Запущено")
         step(loopToken)
     }
 
-    fun stopSpamLoop(reason: String?) {
-        if (!running && reason == null) return
+    private fun stopSpamLoop(reason: String) {
         running = false
         loopToken++
-        callJs("window.__cs2aConfig(false, '');")
-        if (reason != null) Logs.add(this, "spam", reason, if (reason.contains("Остановл")) "" else "bad")
-        updateNotification("Остановлено" + (reason?.let { ": $it" } ?: ""))
+        setStatus(reason)
+    }
+
+    private fun setStatus(value: String) {
+        SpamState.set(running, value)
+        TokenStore.setString("spamStatus", value)
+        updateNotification(value)
     }
 
     private fun step(myToken: Int) {
         if (!running || myToken != loopToken) return
-        val text = TokenStore.getString("spamText")
-        val delay = TokenStore.getInt("spamDelay", 1900).coerceAtLeast(200)
-        if (text.isBlank()) { stopSpamLoop("Остановлено: пустое сообщение"); return }
-        val reqId = reqSeq.incrementAndGet()
-        pending[reqId] = pend@{ json ->
-            if (myToken != loopToken || !running) return@pend
+        val message = TokenStore.getString("spamText")
+        if (message.isBlank()) {
+            stopSpamLoop("Остановлено: пустое сообщение")
+            return
+        }
+        val jwt = TokenStore.jwt().orEmpty()
+        if (jwt.isBlank() || !TokenStore.isApiTokenValid()) {
+            stopSpamLoop("Остановлено: JWT истёк — войдите заново")
+            return
+        }
+        val body = JSONObject().put("text", message).toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val request = Request.Builder()
+            .url(CHAT_URL)
+            .post(body)
+            .header("Authorization", "JWT $jwt")
+            .header("Origin", "https://cs2a.run")
+            .header("Referer", "https://cs2a.run/")
+            .header("Accept", "application/json, text/plain, */*")
+            .header("User-Agent", USER_AGENT)
+            .build()
+
+        Thread {
             try {
-                val o = JSONObject(json)
-                if (o.optBoolean("ok")) {
-                    fails = 0; sent++
-                    if (sent == 1 || sent % 10 == 0) {
-                        Logs.add(this@SpamForegroundService, "spam", "Отправлено сообщений: $sent", "ok")
+                client.newCall(request).execute().use { response ->
+                    val responseText = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) {
+                        retry(myToken, "HTTP ${response.code}")
+                        return@Thread
                     }
-                    updateNotification("Работает… отправлено: $sent")
-                } else {
-                    fails++
-                    val err = o.optString("error").ifBlank { "HTTP " + o.optInt("status") }
-                    Logs.add(this@SpamForegroundService, "spam", "Ошибка отправки ($fails/5): $err", "bad")
-                    updateNotification("Ошибка ($fails/5): $err")
+                    val json = JSONObject(responseText)
+                    val data = json.opt("data")
+                    if (data is JSONObject && data.optBoolean("stopped", false)) {
+                        handler.post {
+                            if (myToken == loopToken && running) stopSpamLoop("Чат остановлен сервером")
+                        }
+                        return@Thread
+                    }
+                    val delay = TokenStore.getInt("spamDelay", 1900).coerceAtLeast(500)
+                    val status = if (data == true) "Работает" else "Сервер вернул неожиданный ответ"
+                    handler.post {
+                        if (myToken == loopToken && running) {
+                            setStatus(status)
+                            handler.postDelayed({ step(myToken) }, delay.toLong())
+                        }
+                    }
                 }
             } catch (e: Exception) {
-                fails++
-                Logs.add(this@SpamForegroundService, "spam", "Ошибка обработки ответа: " + (e.message ?: "неизвестная ошибка"), "bad")
+                retry(myToken, when (e) {
+                    is java.net.SocketTimeoutException -> "Таймаут — повтор через 3 сек."
+                    is java.io.IOException -> "Ошибка подключения — повтор через 3 сек."
+                    else -> "Ошибка запроса — повтор через 3 сек."
+                })
             }
-            if (fails >= 5) {
-                stopSpamLoop("Остановлено: не удалось отправить несколько раз подряд")
-            } else {
-                handler.postDelayed({ step(myToken) }, delay.toLong())
-            }
-        }
-        val jwt = TokenStore.jwt() ?: ""
-        callJs("window.__cs2aSend(${jsStr(text)}, ${jsStr(jwt)}, $reqId);")
+        }.start()
     }
 
-    private fun callJs(code: String) {
-        handler.post { webView?.evaluateJavascript(code, null) }
-    }
-
-    private fun jsStr(s: String): String = JSONObject.quote(s)
-
-    inner class Bridge {
-        @JavascriptInterface
-        fun emit(type: String, json: String) {
-            handler.post {
-                try {
-                    val o = JSONObject(json)
-                    when (type) {
-                        "profile" -> {
-                            val userId = o.optString("userId")
-                            val username = o.optString("username")
-                            if (TokenStore.saveCsgorunUsername(userId, username)) {
-                                val licenseToken = TokenStore.getSecret("licenseToken")
-                                if (licenseToken.isNotBlank()) {
-                                    Thread {
-                                        try {
-                                            kotlinx.coroutines.runBlocking {
-                                                LicenseManager.linkCsgorunAccount(this@SpamForegroundService)
-                                            }
-                                        } catch (e: Exception) { }
-                                    }.start()
-                                }
-                            }
-                        }
-                        "jwt" -> {
-                            val token = o.optString("token")
-                            if (token.isNotBlank()) TokenStore.saveJwt(token)
-                        }
-                        "stop-signal" -> stopSpamLoop("Сайт сообщил об остановке чата — спам остановлен")
-                        "learned" -> {
-                            TokenStore.setBool("spamHasTemplate", true)
-                            Logs.add(this@SpamForegroundService, "spam", "Формат отправки записан", "ok")
-                            startIfConfigured()
-                        }
-                        "warn" -> { /* копим в логе при желании */ }
-                    }
-                } catch (e: Exception) { }
-            }
-        }
-
-        @JavascriptInterface
-        fun resolve(reqId: Int, json: String) {
-            handler.post { pending.remove(reqId)?.invoke(json) }
+    private fun retry(myToken: Int, message: String) {
+        handler.post {
+            if (myToken != loopToken || !running) return@post
+            setStatus(message)
+            handler.postDelayed({ step(myToken) }, RETRY_DELAY_MS)
         }
     }
 
@@ -189,11 +151,11 @@ class SpamForegroundService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, App.CHANNEL_SPAM)
-            .setContentTitle("CS2A Помощник — спам в чат")
+            .setContentTitle("CS2A Помощник — чат")
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentIntent(openIntent)
-            .setOngoing(true)
+            .setOngoing(running)
             .build()
     }
 
@@ -204,8 +166,9 @@ class SpamForegroundService : Service() {
 
     override fun onDestroy() {
         running = false
-        webView?.destroy()
-        webView = null
+        loopToken++
+        SpamState.set(false, "Остановлено")
+        client.dispatcher.cancelAll()
         super.onDestroy()
     }
 
@@ -213,5 +176,8 @@ class SpamForegroundService : Service() {
         const val ACTION_START = "ru.cs2a.helper.spam.START"
         const val ACTION_STOP = "ru.cs2a.helper.spam.STOP"
         const val NOTIF_ID = 42
+        private const val CHAT_URL = "https://cs2run.app/chat/ru"
+        private const val RETRY_DELAY_MS = 3_000L
+        private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     }
 }
