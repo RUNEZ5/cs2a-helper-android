@@ -82,6 +82,7 @@ class SpamForegroundService : Service() {
                     val result = sendMessage(message, jwt)
                     if (result.stopped) {
                         stopSpamLoop("Чат остановлен сайтом")
+                        stopSelf()
                         break
                     }
                     if (result.error != null) {
