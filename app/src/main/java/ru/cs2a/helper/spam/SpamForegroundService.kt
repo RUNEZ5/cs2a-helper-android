@@ -19,7 +19,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject\nimport java.util.Locale
+import org.json.JSONObject
 import ru.cs2a.helper.App
 import ru.cs2a.helper.Logs
 import ru.cs2a.helper.MainActivity
