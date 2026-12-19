@@ -70,12 +70,20 @@ class PromoTelegramService : Service() {
             ACTION_CODE -> {
                 val code = TokenStore.getString("promoLoginCode")
                 TokenStore.setString("promoLoginCode", "")
-                if (code.isNotBlank()) client?.send(TdApi.CheckAuthenticationCode(code), authResult("код отправлен"))
+                if (code.isNotBlank()) {
+                    val activeClient = client
+                    if (activeClient == null) status("Сессия Telegram не активна. Нажмите «Подключить Telegram» и запросите новый код.")
+                    else activeClient.send(TdApi.CheckAuthenticationCode(code), authResult("код отправлен"))
+                }
                 return START_STICKY
             }
             ACTION_PASSWORD -> {
                 val password = TokenStore.getSecret("promo2fa")
-                if (password.isNotBlank()) client?.send(TdApi.CheckAuthenticationPassword(password), authResult("пароль отправлен"))
+                if (password.isNotBlank()) {
+                    val activeClient = client
+                    if (activeClient == null) status("Сессия Telegram не активна. Подключите Telegram заново.")
+                    else activeClient.send(TdApi.CheckAuthenticationPassword(password), authResult("пароль отправлен"))
+                }
                 return START_STICKY
             }
             ACTION_START -> {
@@ -119,6 +127,7 @@ class PromoTelegramService : Service() {
         val apiId = TokenStore.getString("promoApiId").toIntOrNull()
         val apiHash = TokenStore.getSecret("promoApiHash")
         val phone = TokenStore.getSecret("promoPhone")
+        TokenStore.setString("promoAuthStage", "none")
         if (apiId == null || apiId <= 0 || apiHash.isBlank() || phone.isBlank()) {
             status("Заполните API ID, API Hash и номер телефона")
             stopSelf()
@@ -169,9 +178,16 @@ class PromoTelegramService : Service() {
                     if (phone.isNotBlank()) client?.send(TdApi.SetAuthenticationPhoneNumber(phone, null), authResult("номер отправлен"))
                     else status("Введите номер телефона")
                 }
-                is TdApi.AuthorizationStateWaitCode -> status("Telegram отправил код. Введите его в приложении")
-                is TdApi.AuthorizationStateWaitPassword -> status("Требуется пароль двухэтапной аутентификации")
+                is TdApi.AuthorizationStateWaitCode -> {
+                    TokenStore.setString("promoAuthStage", "code")
+                    status("Telegram отправил код. Введите его в приложении")
+                }
+                is TdApi.AuthorizationStateWaitPassword -> {
+                    TokenStore.setString("promoAuthStage", "password")
+                    status("Требуется пароль двухэтапной аутентификации")
+                }
                 is TdApi.AuthorizationStateReady -> {
+                    TokenStore.setString("promoAuthStage", "none")
                     TokenStore.saveSecret("promo2fa", "")
                     TokenStore.setString("promoLoginCode", "")
                     status("Telegram подключён · поиск канала")
