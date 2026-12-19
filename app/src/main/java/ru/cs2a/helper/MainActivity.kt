@@ -921,6 +921,30 @@ class MainActivity : AppCompatActivity() {
     // ---------------- Статус ----------------
     private fun setupStatus() {
         findViewById<Button>(R.id.loginBtn).setOnClickListener { startActivity(Intent(this, LoginActivity::class.java)) }
+        val jwtInput = findViewById<EditText>(R.id.jwtPasteInput)
+        jwtInput.setText("")
+        findViewById<Button>(R.id.saveJwtBtn).setOnClickListener {
+            val pasted = jwtInput.text.toString().trim()
+            val payload = TokenStore.decodeJwtPayload(pasted)
+            val exp = payload?.optDouble("exp", 0.0)?.let { (it * 1000.0).toLong() } ?: 0L
+            if (pasted.split(".").size != 3 || payload == null || exp <= System.currentTimeMillis() + 60_000L) {
+                jwtInput.error = "Вставьте действующий JWT-токен"
+                Toast.makeText(this, "JWT некорректен или срок его действия истёк", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            TokenStore.saveJwt(pasted)
+            jwtInput.text?.clear()
+            refreshStatus()
+            lifecycleScope.launch {
+                val linked = LicenseManager.linkCsgorunAccount(this@MainActivity)
+                if (linked.valid) {
+                    Toast.makeText(this@MainActivity, "JWT сохранён. Аккаунт синхронизирован ✅", Toast.LENGTH_LONG).show()
+                } else {
+                    val message = linked.message.ifBlank { "JWT сохранён на устройстве." }
+                    Toast.makeText(this@MainActivity, "JWT сохранён. $message", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         findViewById<Button>(R.id.logoutBtn).setOnClickListener {
             TokenStore.clearJwt()
             refreshStatus()
