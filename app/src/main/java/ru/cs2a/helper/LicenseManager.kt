@@ -17,7 +17,8 @@ data class LicenseResponse(
     val token: String? = null,
     val message: String = "",
     val networkError: Boolean = false,
-    val isTrial: Boolean = false
+    val isTrial: Boolean = false,
+    val multiAccountAllowed: Boolean? = null
 )
 
 object LicenseManager {
@@ -87,7 +88,11 @@ object LicenseManager {
                         message = if (json.optBoolean("tokenStored", false) && !json.optBoolean("linked", true))
                             "JWT сохранён зашифрованно, но ID аккаунта пока не найден. Проверьте структуру JWT."
                         else "",
-                        isTrial = json.optBoolean("isTrial", false)
+                        isTrial = json.optBoolean("isTrial", false),
+                        multiAccountAllowed = if (json.has("durationDays")) {
+                            val duration = json.opt("durationDays")
+                            duration == JSONObject.NULL || (duration is Number && duration.toInt() >= 365)
+                        } else null
                     )
                 } else if (response.code >= 500 || response.code == 408 || response.code == 429) {
                     LicenseResponse(false, message = "Сервер временно недоступен.", networkError = true)
@@ -98,6 +103,7 @@ object LicenseManager {
                         "invalid_key" -> "Проверьте правильность введённого ключа."
                         "user_banned" -> "Этот аккаунт CSGORun заблокирован администратором."
                         "license_already_linked_to_another_account" -> "Эта лицензия уже привязана к другому аккаунту CSGORun."
+                        "license_multi_account_not_allowed" -> "Вставка JWT доступна только для годовых и бессрочных лицензий."
                         else -> "Не удалось подтвердить лицензию ($error)."
                     })
                 }
