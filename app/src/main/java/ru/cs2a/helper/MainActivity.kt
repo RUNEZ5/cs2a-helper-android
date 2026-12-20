@@ -297,8 +297,7 @@ class MainActivity : AppCompatActivity() {
                     "ответственности за блокировки или ограничения аккаунта, а также связанные с этим последствия. " +
                     "Принимая условия, вы подтверждаете, что понимаете риски и не будете предъявлять автору " +
                     "претензии в связи с блокировкой или ограничением аккаунта."
-            )            .setCancelable(false)
-            .setPositiveButton("Принимаю риски и ответственность") { _, _ ->
+            )            .setCancelable(false)            .setPositiveButton("Принимаю риски и ответственность") { _, _ ->
                 getSharedPreferences("app_preferences", MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_RISK_WARNING_ACCEPTED, true)
@@ -597,8 +596,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return        analyticsLoading = true
-        val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)
-        refresh.isEnabled = false
+        val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)        refresh.isEnabled = false
         refresh.text = "ЗАГРУЖАЮ…"
         findViewById<TextView>(R.id.analyticsStatus).text = "Запрашиваю актуальные данные аккаунта и сайта…"
         lifecycleScope.launch {
@@ -728,9 +726,54 @@ class MainActivity : AppCompatActivity() {
             "upgradesTotal" to "Апгрейды",
             "boxbattlesTotal" to "Битвы кейсов",
             "boxOpeningsTotal" to "Открытия кейсов",
-
+            "terminalSessionsTotal" to "Сессии терминала",
+            "winsTotal" to "Сумма выигрышей"
         )
+        val available = labels.mapNotNull { (key, label) -> data.siteStatistics[key]?.let { Triple(key, label, it) } }
+        if (available.isEmpty()) {
+            stats.addView(TextView(this).apply {
+                text = "Общая статистика пока недоступна: сервер не вернул данные /v1/statistics/state."
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+            })
+        } else {
+            for (chunk in available.chunked(2)) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for ((key, label, value) in chunk) {
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(10), dp(12), dp(10), dp(12))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(0x331B2944)
+                            cornerRadius = dp(12).toFloat()
+                            setStroke(dp(1), 0x44566B91)
+                        }
+                    }
+                    tile.addView(TextView(this).apply {
+                        text = label
+                        textSize = 11f
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+                    })
+                    tile.addView(TextView(this).apply {
+                        text = formatAnalyticsNumber(value, if (key == "winsTotal") 2 else 0)
+                        textSize = 19f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                        setPadding(0, dp(5), 0, 0)
+                    })
+                    val params = LinearLayout.LayoutParams(0, -2, 1f)
+                    if (row.childCount > 0) params.leftMargin = dp(8)
+                    row.addView(tile, params)
+                }
+                if (chunk.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(8) })
+                val rowParams = LinearLayout.LayoutParams(-1, -2)
+                if (stats.childCount > 0) rowParams.topMargin = dp(8)
+                stats.addView(row, rowParams)
+            }
+        }
+        findViewById<TextView>(R.id.analyticsUpdated).text = "Обновлено: ${SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date(data.fetchedAt))}"
     }
+
     private fun formatAnalyticsNumber(value: Double, decimals: Int): String {
         val symbols = java.text.DecimalFormatSymbols(Locale("ru", "RU"))
         val format = java.text.DecimalFormat("#,##0.##", symbols)
@@ -897,8 +940,7 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Нет активного токена аккаунта", Toast.LENGTH_SHORT).show()
                     }
                 }
-                .show()
-        }
+                .show()        }
         findViewById<Button>(R.id.promoStopBtn).setOnClickListener {
             PromoTelegramService.stop(this)
             TokenStore.setBool("promoAuto", false)
@@ -1197,8 +1239,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshJwtPasteVisibility() {
         val durationDays = TokenStore.getInt("licenseDurationDays", Int.MIN_VALUE)
-        val allowed = durationDays == -1 || durationDays >= 365
-        val visibility = if (allowed) View.VISIBLE else View.GONE
+        val allowed = durationDays == -1 || durationDays >= 365        val visibility = if (allowed) View.VISIBLE else View.GONE
         findViewById<View>(R.id.jwtPasteLabel).visibility = visibility
         findViewById<EditText>(R.id.jwtPasteInput).visibility = visibility
         findViewById<Button>(R.id.saveJwtBtn).visibility = visibility
