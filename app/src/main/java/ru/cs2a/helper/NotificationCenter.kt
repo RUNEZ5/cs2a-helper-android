@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -35,6 +36,8 @@ object NotificationCenter {
     private val allowedTypes = setOf(15, 89, 73, 141)
 
     fun schedule(context: Context) {
+        val immediate = OneTimeWorkRequestBuilder<Cs2aNotificationWorker>().build()
+        WorkManager.getInstance(context).enqueueUniqueWork("cs2a_server_notifications_initial", androidx.work.ExistingWorkPolicy.KEEP, immediate)
         val request = PeriodicWorkRequestBuilder<Cs2aNotificationWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "cs2a_server_notifications", ExistingPeriodicWorkPolicy.UPDATE, request
@@ -78,7 +81,7 @@ object NotificationCenter {
         val symbol = value("currencySymbol").ifBlank { "$" }
         val amount = when (type) {
             15 -> value("amount").takeIf { it.isNotBlank() }?.let { "$symbol$it" } ?: ""
-            89 -> value("price").takeIf { it.isNotBlank() }?.let { "$$it" } ?: ""
+            89 -> value("price").takeIf { it.isNotBlank() }?.let { "$" + it } ?: ""
             73, 141 -> value("amount").takeIf { it.isNotBlank() }?.let { "$symbol$it" } ?: ""
             else -> ""
         }
