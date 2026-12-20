@@ -338,6 +338,7 @@ class MainActivity : AppCompatActivity() {
         refreshLoop()
         checkForUpdate(silent = true)
         ensureNotificationPermission()
+        NotificationCenter.schedule(this)
     }
 
     private fun showAppSettings() {
@@ -387,11 +388,71 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showNotificationsInbox() {
+        val notices = NotificationCenter.history(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+        root.addView(TextView(this).apply {
+            text = "ВАШИ НАГРАДЫ"
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+        })
+        if (notices.isEmpty()) {
+            root.addView(TextView(this).apply {
+                text = "Здесь появятся победы в розыгрышах и активированные промокоды."
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+                setPadding(0, dp(18), 0, dp(18))
+            })
+        } else {
+            notices.forEach { notice ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (notice.isRead) 0xFF182235.toInt() else 0xFF202F46.toInt())
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), 0x44566B91)
+                    }
+                }
+                card.addView(TextView(this).apply {
+                    text = if (notice.type == 15) "◈   ПОБЕДА В РОЗЫГРЫШЕ" else "◇   ПРОМОКОД АКТИВИРОВАН"
+                    textSize = 10.5f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                })
+                card.addView(TextView(this).apply {
+                    text = notice.description
+                    textSize = 14f
+                    setPadding(0, dp(7), 0, dp(3))
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
+                })
+                if (notice.amount.isNotBlank()) card.addView(TextView(this).apply {
+                    text = notice.amount
+                    textSize = 22f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(0xFF42D392.toInt())
+                })
+                card.addView(TextView(this).apply {
+                    text = notice.createdAt.replace("T", " ").replace(".000Z", " UTC")
+                    textSize = 10f
+                    setPadding(0, dp(5), 0, 0)
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+                })
+                val params = LinearLayout.LayoutParams(-1, -2)
+                params.bottomMargin = dp(9)
+                root.addView(card, params)
+            }
+        }
+        val scroll = ScrollView(this).apply { addView(root) }
         AlertDialog.Builder(this)
-            .setTitle("Уведомления и события")
-            .setMessage(Logs.recentActivity(this, 20))
-            .setPositiveButton("Понятно", null)
-            .setNeutralButton("Настройки уведомлений") { _, _ ->
+            .setTitle("Уведомления")
+            .setView(scroll)
+            .setPositiveButton("Закрыть", null)
+            .setNeutralButton("Настройки Android") { _, _ ->
                 val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                 try { startActivity(intent) }
@@ -597,7 +658,8 @@ class MainActivity : AppCompatActivity() {
         addProfileLine("Аккаунт", data.username)
         addProfileLine("Дата регистрации", formatAnalyticsDate(data.registeredAt))
         addProfileLine("Финансы по кошелькам", "")
-        for (wallet in data.wallets) {
+        for (wallet in data.wallets.sortedBy { when (it.currency.uppercase()) { "RUB", "₽" -> 0; "USD", "$" -> 1; else -> 2 } }) {
+            addProfileLine("──────── ${wallet.currency.uppercase()} ────────", "")
             fun walletMoney(value: Double?): String {
                 if (value == null) return "—"
                 return "${formatAnalyticsNumber(value, 2)} ${wallet.currency}"
