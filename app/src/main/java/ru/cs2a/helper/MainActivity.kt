@@ -553,6 +553,7 @@ class MainActivity : AppCompatActivity() {
         val tabs = findViewById<View>(R.id.bottomNavTabs)
         val indicator = findViewById<View>(R.id.tabIndicator)
         val selectedTab = tabIds[name]?.let { findViewById<View>(it) }
+        indicator.visibility = if (selectedTab != null) View.VISIBLE else View.GONE
         if (selectedTab != null) {
             nav.post {
                 val lp = indicator.layoutParams as android.widget.FrameLayout.LayoutParams
