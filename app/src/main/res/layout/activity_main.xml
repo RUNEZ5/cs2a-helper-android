@@ -190,7 +190,6 @@
             <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_promo" android:text="Промо" />
             <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_status" android:text="Статус" />
             <Button android:id="@+id/tabAnalytics" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_analytics" android:text="Стата" />
-            <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_about" android:text="Автор" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>
