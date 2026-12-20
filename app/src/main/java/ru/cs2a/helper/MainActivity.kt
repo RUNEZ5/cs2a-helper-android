@@ -895,25 +895,12 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
 
-        val delayEdit = findViewById<EditText>(R.id.spamDelay)
-        delayEdit.setText(TokenStore.getInt("spamDelay", 2000).toString())
-        delayEdit.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { s?.toString()?.toIntOrNull()?.let { TokenStore.setInt("spamDelay", it) } }
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        })
-
         findViewById<Button>(R.id.spamStartBtn).setOnClickListener {
             if (TokenStore.getString("spamText").isBlank()) {
                 Toast.makeText(this, "Введите сообщение", Toast.LENGTH_SHORT).show(); return@setOnClickListener
             }
             if (!TokenStore.isApiTokenValid()) {
                 Toast.makeText(this, "Сначала войдите на cs2a.run", Toast.LENGTH_LONG).show(); return@setOnClickListener
-            }
-            val interval = TokenStore.getInt("spamDelay", 2000)
-            if (interval < 500) {
-                TokenStore.setInt("spamDelay", 500)
-                delayEdit.setText("500")
             }
             val intent = Intent(this, SpamForegroundService::class.java).setAction(SpamForegroundService.ACTION_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
