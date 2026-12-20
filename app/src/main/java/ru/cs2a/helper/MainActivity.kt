@@ -297,8 +297,7 @@ class MainActivity : AppCompatActivity() {
                     "ответственности за блокировки или ограничения аккаунта, а также связанные с этим последствия. " +
                     "Принимая условия, вы подтверждаете, что понимаете риски и не будете предъявлять автору " +
                     "претензии в связи с блокировкой или ограничением аккаунта."
-            )
-            .setCancelable(false)
+            )            .setCancelable(false)
             .setPositiveButton("Принимаю риски и ответственность") { _, _ ->
                 getSharedPreferences("app_preferences", MODE_PRIVATE)
                     .edit()
@@ -326,7 +325,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.tabAnalytics).setOnClickListener { showTab("analytics") }
         findViewById<Button>(R.id.tabAbout).setOnClickListener { showTab("about") }
         findViewById<TextView>(R.id.topSettingsBtn).setOnClickListener { showAppSettings() }
-        findViewById<TextView>(R.id.topNotificationsBtn).setOnClickListener { showNotificationsInbox() }
+        findViewById<View>(R.id.topNotificationsBtn).setOnClickListener { showNotificationsInbox() }
 
         setupFarm()
         setupRaffles()
@@ -597,8 +596,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.analyticsStatus).text = "Сначала войдите на cs2a.run во вкладке «Статус»."
             return
         }
-        if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return
-        analyticsLoading = true
+        if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return        analyticsLoading = true
         val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)
         refresh.isEnabled = false
         refresh.text = "ЗАГРУЖАЮ…"
@@ -627,11 +625,12 @@ class MainActivity : AppCompatActivity() {
     private fun renderAnalytics(data: Api.AnalyticsSnapshot) {
         val profile = findViewById<LinearLayout>(R.id.analyticsProfileCard)
         profile.removeAllViews()
-        fun addProfileLine(label: String, value: String, valueColor: Int? = null) {
+
+        fun addProfileLine(target: LinearLayout, label: String, value: String, valueColor: Int? = null) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(7), 0, dp(7))
+                setPadding(0, dp(8), 0, dp(8))
             }
             row.addView(TextView(this).apply {
                 text = label
@@ -645,40 +644,81 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(valueColor ?: ContextCompat.getColor(this@MainActivity, R.color.text))
                 gravity = Gravity.END
             }, LinearLayout.LayoutParams(0, -2, 1.15f))
-            profile.addView(row)
-            val divider = View(this).apply { setBackgroundColor(0x33566B91) }
-            profile.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+            target.addView(row)
+            target.addView(View(this).apply { setBackgroundColor(0x33566B91) },
+                LinearLayout.LayoutParams(-1, dp(1)))
         }
+
         fun money(value: Double?): String {
             if (value == null) return "—"
             val formatted = formatAnalyticsNumber(value, 2)
             val currency = data.currency?.takeIf { it.isNotBlank() }
             return if (currency == null) formatted else "$formatted $currency"
         }
-        addProfileLine("Аккаунт", data.username)
-        addProfileLine("Дата регистрации", formatAnalyticsDate(data.registeredAt))
-        addProfileLine("Финансы по кошелькам", "")
-        for (wallet in data.wallets.sortedBy { when (it.currency.uppercase()) { "RUB", "₽" -> 0; "USD", "$" -> 1; else -> 2 } }) {
-            addProfileLine("──────── ${wallet.currency.uppercase()} ────────", "")
-            fun walletMoney(value: Double?): String {
-                if (value == null) return "—"
-                return "${formatAnalyticsNumber(value, 2)} ${wallet.currency}"
-            }
-            addProfileLine("${wallet.currency} · баланс", walletMoney(wallet.balance))
-            addProfileLine("${wallet.currency} · депозиты", walletMoney(wallet.totalDeposits), 0xFF42D392.toInt())
-            addProfileLine("${wallet.currency} · выводы", walletMoney(wallet.totalWithdraws), 0xFF63A9FF.toInt())
-            val net = wallet.totalDeposits!! - wallet.totalWithdraws!!
-            when {
-                net > 0.005 -> addProfileLine("${wallet.currency} · ваш минус", walletMoney(net), 0xFFFF7777.toInt())
-                net < -0.005 -> addProfileLine("${wallet.currency} · вы в плюсе на", walletMoney(kotlin.math.abs(net)), 0xFF42D392.toInt())
-                else -> addProfileLine("${wallet.currency} · вы в нуле", walletMoney(0.0), 0xFFB8C5D8.toInt())
-            }
+
+        addProfileLine(profile, "Аккаунт", data.username)
+        addProfileLine(profile, "Дата регистрации", formatAnalyticsDate(data.registeredAt))
+
+        val rubWallets = data.wallets.filter {
+            it.currency.equals("RUB", true) || it.currency == "₽"
         }
+        val usdWallets = data.wallets.filter {
+            it.currency.equals("USD", true) || it.currency == "$"
+        }
+
+        fun addWalletBlock(title: String, wallets: List<Api.WalletSnapshot>, color: Int, tint: Int) {
+            if (wallets.isEmpty()) return
+            val block = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(13), dp(10), dp(13), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0x24151D2B)
+                    cornerRadius = dp(13).toFloat()
+                    setStroke(dp(2), color)
+                }
+            }
+            block.addView(TextView(this).apply {
+                text = title
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(color)
+                setPadding(0, 0, 0, dp(5))
+            })
+            wallets.forEach { wallet ->
+                fun walletMoney(value: Double?): String =
+                    if (value == null) "—" else "${formatAnalyticsNumber(value, 2)} ${wallet.currency}"
+                addProfileLine(block, "Баланс", walletMoney(wallet.balance))
+                addProfileLine(block, "Депозиты", walletMoney(wallet.totalDeposits), 0xFF42D392.toInt())
+                addProfileLine(block, "Выводы", walletMoney(wallet.totalWithdraws), 0xFF63A9FF.toInt())
+                val deposits = wallet.totalDeposits
+                val withdraws = wallet.totalWithdraws
+                if (deposits != null && withdraws != null) {
+                    val net = deposits - withdraws
+                    when {
+                        net > 0.005 -> addProfileLine(block, "Ваш минус", walletMoney(net), 0xFFFF7777.toInt())
+                        net < -0.005 -> addProfileLine(block, "Вы в плюсе на", walletMoney(kotlin.math.abs(net)), 0xFF42D392.toInt())
+                        else -> addProfileLine(block, "Вы в нуле", walletMoney(0.0), 0xFFB8C5D8.toInt())
+                    }
+                }
+            }
+            profile.addView(block, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(12)
+            })
+        }
+
+        addWalletBlock("RUB  ·  РУБЛИ", rubWallets, 0xFF35D49A.toInt(), 0xFF35D49A.toInt())
+        addWalletBlock("USD  ·  ДОЛЛАРЫ", usdWallets, 0xFF579BFF.toInt(), 0xFF579BFF.toInt())
+
+        val otherWallets = data.wallets.filter { it !in rubWallets && it !in usdWallets }
+        if (otherWallets.isNotEmpty()) {
+            addWalletBlock("ДРУГИЕ ВАЛЮТЫ", otherWallets, 0xFF8995A8.toInt(), 0xFF8995A8.toInt())
+        }
+
         profile.addView(TextView(this).apply {
             text = "Показатели отражают разницу депозитов и выводов, а не гарантированный выигрыш или проигрыш. Не пытайся отыгрываться депозитами."
             textSize = 11.5f
             setTextColor(0xFFB7C3FF.toInt())
-            setPadding(0, dp(10), 0, dp(4))
+            setPadding(0, dp(12), 0, dp(4))
         })
 
         val stats = findViewById<LinearLayout>(R.id.analyticsSiteStats)
@@ -688,54 +728,9 @@ class MainActivity : AppCompatActivity() {
             "upgradesTotal" to "Апгрейды",
             "boxbattlesTotal" to "Битвы кейсов",
             "boxOpeningsTotal" to "Открытия кейсов",
-            "terminalSessionsTotal" to "Сессии терминала",
-            "winsTotal" to "Сумма выигрышей"
-        )
-        val available = labels.mapNotNull { (key, label) -> data.siteStatistics[key]?.let { Triple(key, label, it) } }
-        if (available.isEmpty()) {
-            stats.addView(TextView(this).apply {
-                text = "Общая статистика пока недоступна: сервер не вернул данные /v1/statistics/state."
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
-            })
-        } else {
-            for (chunk in available.chunked(2)) {
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                for ((key, label, value) in chunk) {
-                    val tile = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(dp(10), dp(12), dp(10), dp(12))
-                        background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(0x331B2944)
-                            cornerRadius = dp(12).toFloat()
-                            setStroke(dp(1), 0x44566B91)
-                        }
-                    }
-                    tile.addView(TextView(this).apply {
-                        text = label
-                        textSize = 11f
-                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
-                    })
-                    tile.addView(TextView(this).apply {
-                        text = formatAnalyticsNumber(value, if (key == "winsTotal") 2 else 0)
-                        textSize = 19f
-                        setTypeface(typeface, android.graphics.Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
-                        setPadding(0, dp(5), 0, 0)
-                    })
-                    val params = LinearLayout.LayoutParams(0, -2, 1f)
-                    if (row.childCount > 0) params.leftMargin = dp(8)
-                    row.addView(tile, params)
-                }
-                if (chunk.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(8) })
-                val rowParams = LinearLayout.LayoutParams(-1, -2)
-                if (stats.childCount > 0) rowParams.topMargin = dp(8)
-                stats.addView(row, rowParams)
-            }
-        }
-        findViewById<TextView>(R.id.analyticsUpdated).text = "Обновлено: ${SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date(data.fetchedAt))}"
-    }
 
+        )
+    }
     private fun formatAnalyticsNumber(value: Double, decimals: Int): String {
         val symbols = java.text.DecimalFormatSymbols(Locale("ru", "RU"))
         val format = java.text.DecimalFormat("#,##0.##", symbols)
@@ -897,8 +892,7 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить") { _, _ ->
                     if (PromoActivator.clearCurrentAccountHistory()) {
-                        selectPromoResults(selectedPromoResultsCategory)
-                        Toast.makeText(this, "История промокодов очищена", Toast.LENGTH_SHORT).show()
+                        selectPromoResults(selectedPromoResultsCategory)                        Toast.makeText(this, "История промокодов очищена", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(this, "Нет активного токена аккаунта", Toast.LENGTH_SHORT).show()
                     }
@@ -1197,8 +1191,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.updateBtn).setOnClickListener { checkForUpdate(silent = false) }
-        findViewById<Button>(R.id.exportLogsBtn).setOnClickListener { exportDiagnosticLogs() }
-        findViewById<TextView>(R.id.appVersion).text = "Версия: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+        findViewById<Button>(R.id.exportLogsBtn).setOnClickListener { exportDiagnosticLogs() }        findViewById<TextView>(R.id.appVersion).text = "Версия: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
         refreshStatus()
     }
 
