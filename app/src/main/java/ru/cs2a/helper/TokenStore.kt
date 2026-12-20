@@ -63,6 +63,8 @@ object TokenStore {
     }
 
     fun csgorunUserId(): String? = if (ready) secure.getString("csgorunUserId", null) else null
+    fun saveVisitorId(value: String) { if (ready && value.isNotBlank()) secure.edit().putString("visitorId", value.trim().take(256)).apply() }
+    fun visitorId(): String = if (ready) secure.getString("visitorId", "") ?: "" else ""
     fun csgorunUsername(): String = if (ready) secure.getString("csgorunUsername", "") ?: "" else ""
 
     fun saveCsgorunUsername(userId: String, username: String): Boolean {
