@@ -297,8 +297,7 @@ class MainActivity : AppCompatActivity() {
                     "ответственности за блокировки или ограничения аккаунта, а также связанные с этим последствия. " +
                     "Принимая условия, вы подтверждаете, что понимаете риски и не будете предъявлять автору " +
                     "претензии в связи с блокировкой или ограничением аккаунта."
-            )            .setCancelable(false)            .setPositiveButton("Принимаю риски и ответственность") { _, _ ->
-                getSharedPreferences("app_preferences", MODE_PRIVATE)
+            )            .setCancelable(false)            .setPositiveButton("Принимаю риски и ответственность") { _, _ ->                getSharedPreferences("app_preferences", MODE_PRIVATE)
                     .edit()
                     .putBoolean(KEY_RISK_WARNING_ACCEPTED, true)
                     .apply()
@@ -417,7 +416,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 card.addView(TextView(this).apply {
-                    text = if (notice.type == 15) "◈   ПОБЕДА В РОЗЫГРЫШЕ" else "◇   ПРОМОКОД АКТИВИРОВАН"
+                    text = if (notice.type == 15) "ПОБЕДА В РОЗЫГРЫШЕ" else "ПРОМОКОД АКТИВИРОВАН"
                     textSize = 10.5f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
@@ -542,6 +541,9 @@ class MainActivity : AppCompatActivity() {
             val tab = findViewById<Button>(id)
             val selected = key == name
             tab.setTextColor(ContextCompat.getColor(this, if (selected) R.color.bg else R.color.textDim))
+            tab.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
+                ContextCompat.getColor(this, if (selected) R.color.bg else R.color.textDim)
+            )
             tab.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
             tab.animate().cancel()
             tab.animate()
@@ -597,8 +599,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return        analyticsLoading = true
         val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)        refresh.isEnabled = false
-        refresh.text = "ЗАГРУЖАЮ…"
-        findViewById<TextView>(R.id.analyticsStatus).text = "Запрашиваю актуальные данные аккаунта и сайта…"
+        refresh.text = "ЗАГРУЖАЮ…"        findViewById<TextView>(R.id.analyticsStatus).text = "Запрашиваю актуальные данные аккаунта и сайта…"
         lifecycleScope.launch {
             try {
                 val result = Api.getAnalytics()
@@ -897,8 +898,7 @@ class MainActivity : AppCompatActivity() {
             TokenStore.setString("promoMirror", PromoActivator.mirrors[mirror.selectedItemPosition])
             TokenStore.setBool("promoAuto", false)
             TokenStore.setBool("promoScanRequested", false)
-            PromoTelegramService.start(this)
-            findViewById<TextView>(R.id.promoStatus).text = "Подключаюсь к Telegram…"
+            PromoTelegramService.start(this)            findViewById<TextView>(R.id.promoStatus).text = "Подключаюсь к Telegram…"
         }
         findViewById<Button>(R.id.promoScanBtn).setOnClickListener {
             PromoTelegramService.scanHistory(this)
@@ -1197,8 +1197,7 @@ class MainActivity : AppCompatActivity() {
             val pasted = jwtInput.text.toString().trim()
             val payload = TokenStore.decodeJwtPayload(pasted)
             val exp = payload?.optDouble("exp", 0.0)?.let { (it * 1000.0).toLong() } ?: 0L
-            if (pasted.split(".").size != 3 || payload == null || exp <= System.currentTimeMillis() + 60_000L) {
-                jwtInput.error = "Вставьте действующий JWT-токен"
+            if (pasted.split(".").size != 3 || payload == null || exp <= System.currentTimeMillis() + 60_000L) {                jwtInput.error = "Вставьте действующий JWT-токен"
                 Toast.makeText(this, "JWT некорректен или срок его действия истёк", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
