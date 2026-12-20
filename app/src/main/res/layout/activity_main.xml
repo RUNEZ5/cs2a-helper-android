@@ -65,13 +65,13 @@
                 android:paddingVertical="7dp"
                 android:layout_marginEnd="7dp" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/topNotificationsBtn"
                 android:layout_width="42dp"
                 android:layout_height="42dp"
-                android:gravity="center"
-                android:text="🔔"
-                android:textSize="18sp"
+                android:padding="10dp"
+                android:src="@drawable/ic_nav_notifications"
+                android:tint="@color/accent"
                 android:background="@drawable/panel_surface"
                 android:clickable="true"
                 android:focusable="true"
@@ -184,13 +184,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">
-            <Button android:id="@+id/tabFarm" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="🐔\nФерма" />
-            <Button android:id="@+id/tabRaffles" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="🎟\nРозыгрыши" />
-            <Button android:id="@+id/tabSpam" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="💬\nСпам" />
-            <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="🎁\nПромо" />
-            <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="⚙\nСтатус" />
-            <Button android:id="@+id/tabAnalytics" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="📊\nСтата" />
-            <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="👤\nАвтор" />
+            <Button android:id="@+id/tabFarm" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_farm" android:text="Ферма" />
+            <Button android:id="@+id/tabRaffles" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_raffles" android:text="Розыгрыши" />
+            <Button android:id="@+id/tabSpam" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_chat" android:text="Спам" />
+            <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_promo" android:text="Промо" />
+            <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_status" android:text="Статус" />
+            <Button android:id="@+id/tabAnalytics" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_analytics" android:text="Стата" />
+            <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:drawableTop="@drawable/ic_nav_about" android:text="Автор" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>
