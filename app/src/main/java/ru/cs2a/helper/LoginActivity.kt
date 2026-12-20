@@ -113,6 +113,12 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun pollToken() {
+        // Сохраняем fingerprint, который сайт передаёт в /current-state?montaznayaPena=...
+        if (TokenStore.visitorId().isBlank()) {
+            webView.evaluateJavascript("(function(){try{return localStorage.getItem('fp:visitorId')||'';}catch(e){return '';}})();") { raw ->
+                jsResultToString(raw)?.takeIf { it.isNotBlank() }?.let { TokenStore.saveVisitorId(it) }
+            }
+        }
         webView.evaluateJavascript("(function(){try{return localStorage.getItem('auth-token')||'';}catch(e){return '';}})();") { raw ->
             val token = jsResultToString(raw)?.takeIf { it.isNotBlank() }
             if (token != null && token != TokenStore.jwt()) {

@@ -128,6 +128,7 @@
             <include layout="@layout/panel_spam" android:id="@+id/panelSpam" android:visibility="gone" />
             <include layout="@layout/panel_promo" android:id="@+id/panelPromo" android:visibility="gone" />
             <include layout="@layout/panel_status" android:id="@+id/panelStatus" android:visibility="gone" />
+            <include layout="@layout/panel_analytics" android:id="@+id/panelAnalytics" android:visibility="gone" />
             <LinearLayout
                 android:id="@+id/panelAbout"
                 android:visibility="gone"
@@ -188,6 +189,7 @@
             <Button android:id="@+id/tabSpam" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="💬\nСпам" />
             <Button android:id="@+id/tabPromo" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="🎁\nПромо" />
             <Button android:id="@+id/tabStatus" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="⚙\nСтатус" />
+            <Button android:id="@+id/tabAnalytics" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="📊\nСтата" />
             <Button android:id="@+id/tabAbout" style="@style/TabBtn" android:background="@android:color/transparent" android:foreground="@null" android:text="👤\nАвтор" />
         </LinearLayout>
     </FrameLayout>

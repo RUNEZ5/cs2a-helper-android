@@ -79,6 +79,8 @@ class MainActivity : AppCompatActivity() {
     // Первичный проход автоучастия не должен отменяться при пересоздании Activity.
     private val raffleAutomationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var selectedPromoResultsCategory = "activated"
+    private var analyticsLoading = false
+    private var analyticsLastLoadedAt = 0L
     private var mainUiActive = false
     private val notifPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(this, "Без разрешения на уведомления не будет видно, что служба спама работает", Toast.LENGTH_LONG).show()
@@ -90,6 +92,7 @@ class MainActivity : AppCompatActivity() {
             "spam" to findViewById<View>(R.id.panelSpam),
             "status" to findViewById<View>(R.id.panelStatus),
             "promo" to findViewById<View>(R.id.panelPromo),
+            "analytics" to findViewById<View>(R.id.panelAnalytics),
             "about" to findViewById<View>(R.id.panelAbout),
         )
     }
@@ -320,6 +323,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.tabSpam).setOnClickListener { showTab("spam") }
         findViewById<Button>(R.id.tabStatus).setOnClickListener { showTab("status") }
         findViewById<Button>(R.id.tabPromo).setOnClickListener { showTab("promo") }
+        findViewById<Button>(R.id.tabAnalytics).setOnClickListener { showTab("analytics") }
         findViewById<Button>(R.id.tabAbout).setOnClickListener { showTab("about") }
         findViewById<TextView>(R.id.topSettingsBtn).setOnClickListener { showAppSettings() }
         findViewById<TextView>(R.id.topNotificationsBtn).setOnClickListener { showNotificationsInbox() }
@@ -328,6 +332,7 @@ class MainActivity : AppCompatActivity() {
         setupRaffles()
         setupSpam()
         setupStatus()
+        setupAnalytics()
         setupPromo()
         setupDeveloper()
         refreshLoop()
@@ -457,11 +462,13 @@ class MainActivity : AppCompatActivity() {
             "spam" -> "Чат-активность" to "Управление сообщениями и шаблоном"
             "promo" -> "Промокоды" to "Поиск, проверка и активация"
             "status" -> "Статус и настройки" to "Аккаунт, обслуживание и диагностика"
+            "analytics" -> "Статистика" to "Ваш профиль и общие показатели CS2A"
             "about" -> "О разработчике" to ""
             else -> "CS2A Helper" to "Ваш помощник"
         }
         findViewById<TextView>(R.id.pageTitle).text = page.first
         findViewById<TextView>(R.id.pageSubtitle).text = page.second
+        if (name == "analytics") refreshAnalytics()
 
         val tabIds = mapOf(
             "farm" to R.id.tabFarm,
@@ -469,6 +476,7 @@ class MainActivity : AppCompatActivity() {
             "spam" to R.id.tabSpam,
             "promo" to R.id.tabPromo,
             "status" to R.id.tabStatus,
+            "analytics" to R.id.tabAnalytics,
             "about" to R.id.tabAbout
         )
         for ((key, id) in tabIds) {
@@ -516,6 +524,158 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    // ---------------- Аналитика ----------------
+    private fun setupAnalytics() {
+        findViewById<Button>(R.id.analyticsRefreshBtn).setOnClickListener { refreshAnalytics(force = true) }
+    }
+
+    private fun refreshAnalytics(force: Boolean = false) {
+        if (analyticsLoading) return
+        if (!TokenStore.isApiTokenValid()) {
+            findViewById<TextView>(R.id.analyticsStatus).text = "Сначала войдите на cs2a.run во вкладке «Статус»."
+            return
+        }
+        if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return
+        analyticsLoading = true
+        val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)
+        refresh.isEnabled = false
+        refresh.text = "ЗАГРУЖАЮ…"
+        findViewById<TextView>(R.id.analyticsStatus).text = "Запрашиваю актуальные данные аккаунта и сайта…"
+        lifecycleScope.launch {
+            try {
+                val result = Api.getAnalytics()
+                val snapshot = result.snapshot
+                if (snapshot == null) {
+                    findViewById<TextView>(R.id.analyticsStatus).text = result.error ?: "Не удалось загрузить статистику."
+                    return@launch
+                }
+                renderAnalytics(snapshot)
+                analyticsLastLoadedAt = snapshot.fetchedAt
+                findViewById<TextView>(R.id.analyticsStatus).text = "Данные успешно загружены · личные показатели сверены по ID аккаунта."
+            } catch (e: Exception) {
+                findViewById<TextView>(R.id.analyticsStatus).text = "Ошибка загрузки: ${e.message ?: "неизвестная ошибка"}"
+            } finally {
+                analyticsLoading = false
+                refresh.isEnabled = true
+                refresh.text = "ОБНОВИТЬ СТАТИСТИКУ"
+            }
+        }
+    }
+
+    private fun renderAnalytics(data: Api.AnalyticsSnapshot) {
+        val profile = findViewById<LinearLayout>(R.id.analyticsProfileCard)
+        profile.removeAllViews()
+        fun addProfileLine(label: String, value: String) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, dp(7))
+            }
+            row.addView(TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply {
+                text = value
+                textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
+                gravity = Gravity.END
+            }, LinearLayout.LayoutParams(0, -2, 1.15f))
+            profile.addView(row)
+            val divider = View(this).apply { setBackgroundColor(0x33566B91) }
+            profile.addView(divider, LinearLayout.LayoutParams(-1, dp(1)))
+        }
+        fun money(value: Double?): String {
+            if (value == null) return "—"
+            val formatted = formatAnalyticsNumber(value, 2)
+            val currency = data.currency?.takeIf { it.isNotBlank() }
+            return if (currency == null) formatted else "$formatted $currency"
+        }
+        addProfileLine("Аккаунт", data.username)
+        addProfileLine("Дата регистрации", formatAnalyticsDate(data.registeredAt))
+        addProfileLine("Текущий баланс", money(data.balance))
+        addProfileLine("Всего депозитов", money(data.totalDeposits))
+        addProfileLine("Всего выводов", money(data.totalWithdraws))
+        val net = if (data.totalDeposits != null && data.totalWithdraws != null) data.totalDeposits - data.totalWithdraws else null
+        addProfileLine("Депозиты минус выводы", money(net))
+
+        val stats = findViewById<LinearLayout>(R.id.analyticsSiteStats)
+        stats.removeAllViews()
+        val labels = listOf(
+            "playersTotal" to "Игроки",
+            "upgradesTotal" to "Апгрейды",
+            "boxbattlesTotal" to "Битвы кейсов",
+            "boxOpeningsTotal" to "Открытия кейсов",
+            "terminalSessionsTotal" to "Сессии терминала",
+            "winsTotal" to "Сумма выигрышей"
+        )
+        val available = labels.mapNotNull { (key, label) -> data.siteStatistics[key]?.let { Triple(key, label, it) } }
+        if (available.isEmpty()) {
+            stats.addView(TextView(this).apply {
+                text = "Сервер не вернул siteStatistics. Личные данные при этом загружены."
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+            })
+        } else {
+            for (chunk in available.chunked(2)) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for ((key, label, value) in chunk) {
+                    val tile = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(10), dp(12), dp(10), dp(12))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(0x331B2944)
+                            cornerRadius = dp(12).toFloat()
+                            setStroke(dp(1), 0x44566B91)
+                        }
+                    }
+                    tile.addView(TextView(this).apply {
+                        text = label
+                        textSize = 11f
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+                    })
+                    tile.addView(TextView(this).apply {
+                        text = formatAnalyticsNumber(value, if (key == "winsTotal") 2 else 0)
+                        textSize = 19f
+                        setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
+                        setPadding(0, dp(5), 0, 0)
+                    })
+                    val params = LinearLayout.LayoutParams(0, -2, 1f)
+                    if (row.childCount > 0) params.leftMargin = dp(8)
+                    row.addView(tile, params)
+                }
+                if (chunk.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = dp(8) })
+                val rowParams = LinearLayout.LayoutParams(-1, -2)
+                if (stats.childCount > 0) rowParams.topMargin = dp(8)
+                stats.addView(row, rowParams)
+            }
+        }
+        findViewById<TextView>(R.id.analyticsUpdated).text = "Обновлено: ${SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(Date(data.fetchedAt))}"
+    }
+
+    private fun formatAnalyticsNumber(value: Double, decimals: Int): String {
+        val symbols = java.text.DecimalFormatSymbols(Locale("ru", "RU"))
+        val format = java.text.DecimalFormat("#,##0.##", symbols)
+        format.maximumFractionDigits = decimals
+        format.minimumFractionDigits = 0
+        return format.format(value)
+    }
+
+    private fun formatAnalyticsDate(value: String?): String {
+        if (value.isNullOrBlank()) return "не найдена в ответе API"
+        val millis = value.toLongOrNull()?.let { if (it < 10_000_000_000L) it * 1000L else it } ?: run {
+            try { java.time.Instant.parse(value).toEpochMilli() } catch (_: Exception) {
+                try { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() } catch (_: Exception) {
+                    try { java.time.LocalDate.parse(value.take(10)).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() } catch (_: Exception) { null }
+                }
+            }
+        }
+        return millis?.let { SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(it)) } ?: value
+    }
 
     private fun setupDeveloper() {
         val photo = findViewById<ImageView>(R.id.developerPhoto)
