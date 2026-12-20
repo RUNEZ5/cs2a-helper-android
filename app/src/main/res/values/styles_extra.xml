@@ -18,6 +18,12 @@
         <item name="android:layout_weight">1</item>
         <item name="android:layout_marginHorizontal">2dp</item>
         <item name="android:textSize">10sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMaxTextSize">10sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
         <item name="android:textColor">@color/textDim</item>
         <item name="android:backgroundTint">@color/card</item>
         <item name="android:paddingLeft">0dp</item>
@@ -31,7 +37,7 @@
         <item name="cornerRadius">14dp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:gravity">center</item>
-        <item name="android:lineSpacingExtra">1dp</item>
+
     </style>    <style name="CardLabel">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
