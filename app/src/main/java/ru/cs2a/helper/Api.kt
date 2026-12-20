@@ -24,7 +24,7 @@ object Api {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    data class ApiResult(val status: Int, val data: JSONObject?, val unauthorized: Boolean, val error: String? = null)
+    data class ApiResult(val status: Int, val data: JSONObject?, val unauthorized: Boolean, val error: String? = null, val rawBody: String? = null)
 
     suspend fun call(path: String, method: String = "POST", json: JSONObject? = null): ApiResult = withContext(Dispatchers.IO) {
         val jwt = TokenStore.jwt()
@@ -50,7 +50,7 @@ object Api {
                 val data = try { if (text.isNullOrBlank()) null else JSONObject(text) } catch (e: Exception) { null }
                 val errMsg = data?.optString("error").orEmpty()
                 val unauthorized = res.code == 401 || errMsg.contains("unauthorized", ignoreCase = true)
-                ApiResult(res.code, data, unauthorized)
+                ApiResult(res.code, data, unauthorized, rawBody = text)
             }
         } catch (e: Exception) {
             ApiResult(-1, null, false, e.message ?: "ошибка сети")
@@ -76,6 +76,17 @@ object Api {
         return null
     }
 
+    data class WalletSnapshot(
+        val id: Long,
+        val currencyId: Int,
+        val currency: String,
+        val balance: Double?,
+        val totalDeposits: Double?,
+        val totalWithdraws: Double?,
+        val totalDiscounts: Double?,
+        val totalBonuses: Double?
+    )
+
     data class AnalyticsSnapshot(
         val username: String,
         val registeredAt: String?,
@@ -83,6 +94,7 @@ object Api {
         val currency: String?,
         val totalDeposits: Double?,
         val totalWithdraws: Double?,
+        val wallets: List<WalletSnapshot>,
         val siteStatistics: Map<String, Double>,
         val fetchedAt: Long
     )
@@ -142,12 +154,147 @@ object Api {
             is String -> currencyValue.takeIf { it.isNotBlank() }
             else -> null
         }
+
+        fun walletNumber(obj: JSONObject?, key: String): Double? = number(obj, key)
+        fun walletLabel(obj: JSONObject): String {
+            val nested = obj.optJSONObject("currency")
+            return firstText(nested ?: JSONObject(), listOf("symbol", "name", "code"))
+                ?: when (obj.optInt("currencyId", -1)) {
+                    1 -> "RUB"
+                    2 -> "USD"
+                    else -> "Валюта ${obj.optInt("currencyId", -1)}"
+                }
+        }
+        fun toWallet(obj: JSONObject): WalletSnapshot = WalletSnapshot(
+            id = obj.optLong("id", -1L),
+            currencyId = obj.optInt("currencyId", -1),
+            currency = walletLabel(obj),
+            balance = walletNumber(obj, "balance"),
+            totalDeposits = walletNumber(obj, "totalDeposits"),
+            totalWithdraws = walletNumber(obj, "totalWithdraws"),
+            totalDiscounts = walletNumber(obj, "totalDiscounts"),
+            totalBonuses = walletNumber(obj, "totalBonuses")
+        )
+        fun serverFailure(operation: String, result: ApiResult): String {
+            val body = result.rawBody?.takeIf { it.isNotBlank() } ?: result.data?.toString() ?: "пустой ответ"
+            return "$operation · HTTP ${result.status}:\n$body"
+        }
+
+        // /v1/user/wallets возвращает идентификаторы всех кошельков. Если в записи
+        // нет финансовых итогов, читаем их через штатное переключение кошелька сайта.
+        val walletsResponse = call("/v1/user/wallets", "GET")
+        val walletsRoot = walletsResponse.data
+        val walletArray = walletsRoot?.optJSONArray("data")
+        if (walletsResponse.error != null || walletsResponse.unauthorized ||
+            walletsResponse.status !in 200..299 || walletArray == null
+        ) {
+            val message = if (walletArray == null && walletsResponse.status in 200..299) {
+                "Сервер не вернул список кошельков (data отсутствует или равен null).\n" +
+                    (walletsResponse.rawBody ?: walletsRoot?.toString().orEmpty())
+            } else serverFailure("Не удалось получить список кошельков", walletsResponse)
+            return AnalyticsResult(error = message)
+        }
+
+        val walletObjects = mutableListOf<JSONObject>()
+        for (i in 0 until walletArray.length()) {
+            walletArray.optJSONObject(i)?.let { walletObjects.add(it) }
+        }
+        val originalWalletId = wallet?.optLong("id", -1L) ?: -1L
+        if (originalWalletId <= 0L || walletObjects.none { it.optLong("id", -1L) == originalWalletId }) {
+            return AnalyticsResult(error = "Не удалось определить исходный активный кошелёк. Переключение не выполнялось.")
+        }
+
+        var switchedAway = false
+        var walletError: String? = null
+        for (i in walletObjects.indices) {
+            val record = walletObjects[i]
+            val id = record.optLong("id", -1L)
+            if (id <= 0L) {
+                walletError = "Сервер вернул кошелёк без корректного ID: $record"
+                break
+            }
+            val hasTotals = record.has("totalDeposits") && record.has("totalWithdraws") &&
+                record.opt("totalDeposits") != JSONObject.NULL && record.opt("totalWithdraws") != JSONObject.NULL
+            if (hasTotals) continue
+
+            if (id == originalWalletId) {
+                // Для исходного кошелька используем auth.wallet из current-state.
+                wallet?.let { walletObjects[i] = it }
+                continue
+            }
+
+            val change = call("/v1/user/change-wallet", "POST", JSONObject().put("walletId", id))
+            val changeError = apiError(change)
+            if (changeError != null) {
+                walletError = serverFailure("Не удалось переключиться на кошелёк $id: $changeError", change)
+                break
+            }
+            switchedAway = true
+
+            val refreshed = call("/current-state?montaznayaPena=$encoded", "GET")
+            val refreshedError = apiError(refreshed)
+            if (refreshedError != null) {
+                walletError = serverFailure("Не удалось прочитать данные кошелька $id: $refreshedError", refreshed)
+                break
+            }
+            val refreshedPayload = refreshed.data?.optJSONObject("data") ?: refreshed.data
+            val refreshedWallet = refreshedPayload?.optJSONObject("auth")?.optJSONObject("wallet")
+            if (refreshedWallet == null || refreshedWallet.optLong("id", -1L) != id) {
+                walletError = "После переключения сервер не подтвердил активный кошелёк $id.\nОтвет: ${refreshed.rawBody ?: refreshed.data}"
+                break
+            }
+            walletObjects[i] = refreshedWallet
+        }
+
+        // Возвращаем именно тот кошелёк, который был активен до начала аналитики.
+        if (switchedAway) {
+            val restore = call("/v1/user/change-wallet", "POST", JSONObject().put("walletId", originalWalletId))
+            val restoreError = apiError(restore)
+            if (restoreError != null) {
+                val restoreMessage = serverFailure("Не удалось автоматически вернуть исходный кошелёк $originalWalletId: $restoreError", restore)
+                walletError = listOfNotNull(walletError, restoreMessage,
+                    "Пожалуйста, вручную выберите исходную валюту на сайте CS2A.").joinToString("\n\n")
+            }
+        }
+        if (walletError != null) return AnalyticsResult(error = walletError)
+
+        val walletSnapshots = walletObjects.map { toWallet(it) }
+        if (walletSnapshots.any { it.totalDeposits == null || it.totalWithdraws == null }) {
+            return AnalyticsResult(error = "Сервер не вернул полные суммы депозитов и выводов для всех кошельков. Данные не были подменены нулями.")
+        }
+
         val main = payload.optJSONObject("main")
-        val rawSiteStats = main?.optJSONObject("siteStatistics")
         val siteKeys = listOf(
             "playersTotal", "upgradesTotal", "boxbattlesTotal",
             "boxOpeningsTotal", "terminalSessionsTotal", "winsTotal"
         )
+
+        // На сайте глобальная статистика подгружается отдельным запросом
+        // GET /v1/statistics/state. В current-state объект main.siteStatistics
+        // может содержать только начальные нули, поэтому запрашиваем источник отдельно.
+        fun findSiteStatistics(obj: JSONObject?, depth: Int = 0): JSONObject? {
+            if (obj == null || depth > 5) return null
+            obj.optJSONObject("siteStatistics")?.let { return it }
+            if (siteKeys.any { obj.has(it) }) return obj
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val child = obj.optJSONObject(keys.next()) ?: continue
+                findSiteStatistics(child, depth + 1)?.let { return it }
+            }
+            return null
+        }
+
+        val statisticsResponse = call("/v1/statistics/state", "GET")
+        val statisticsRoot = if (
+            statisticsResponse.error == null &&
+            !statisticsResponse.unauthorized &&
+            statisticsResponse.status in 200..299
+        ) {
+            unwrap(statisticsResponse.data)
+        } else null
+        val rawSiteStats = findSiteStatistics(statisticsRoot)
+            ?: findSiteStatistics(main)
+            ?: findSiteStatistics(payload)
         val siteStats = linkedMapOf<String, Double>()
         for (key in siteKeys) number(rawSiteStats, key)?.let { siteStats[key] = it }
 
@@ -166,6 +313,7 @@ object Api {
                 currency = currency,
                 totalDeposits = number(wallet, "totalDeposits"),
                 totalWithdraws = number(wallet, "totalWithdraws"),
+                wallets = walletSnapshots,
                 siteStatistics = siteStats,
                 fetchedAt = System.currentTimeMillis()
             )

@@ -566,7 +566,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderAnalytics(data: Api.AnalyticsSnapshot) {
         val profile = findViewById<LinearLayout>(R.id.analyticsProfileCard)
         profile.removeAllViews()
-        fun addProfileLine(label: String, value: String) {
+        fun addProfileLine(label: String, value: String, valueColor: Int? = null) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -581,7 +581,7 @@ class MainActivity : AppCompatActivity() {
                 text = value
                 textSize = 13f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
+                setTextColor(valueColor ?: ContextCompat.getColor(this@MainActivity, R.color.text))
                 gravity = Gravity.END
             }, LinearLayout.LayoutParams(0, -2, 1.15f))
             profile.addView(row)
@@ -596,11 +596,28 @@ class MainActivity : AppCompatActivity() {
         }
         addProfileLine("Аккаунт", data.username)
         addProfileLine("Дата регистрации", formatAnalyticsDate(data.registeredAt))
-        addProfileLine("Текущий баланс", money(data.balance))
-        addProfileLine("Всего депозитов", money(data.totalDeposits))
-        addProfileLine("Всего выводов", money(data.totalWithdraws))
-        val net = if (data.totalDeposits != null && data.totalWithdraws != null) data.totalDeposits - data.totalWithdraws else null
-        addProfileLine("Депозиты минус выводы", money(net))
+        addProfileLine("Финансы по кошелькам", "")
+        for (wallet in data.wallets) {
+            fun walletMoney(value: Double?): String {
+                if (value == null) return "—"
+                return "${formatAnalyticsNumber(value, 2)} ${wallet.currency}"
+            }
+            addProfileLine("${wallet.currency} · баланс", walletMoney(wallet.balance))
+            addProfileLine("${wallet.currency} · депозиты", walletMoney(wallet.totalDeposits), 0xFF42D392.toInt())
+            addProfileLine("${wallet.currency} · выводы", walletMoney(wallet.totalWithdraws), 0xFF63A9FF.toInt())
+            val net = wallet.totalDeposits!! - wallet.totalWithdraws!!
+            when {
+                net > 0.005 -> addProfileLine("${wallet.currency} · ваш минус", walletMoney(net), 0xFFFF7777.toInt())
+                net < -0.005 -> addProfileLine("${wallet.currency} · вы в плюсе на", walletMoney(kotlin.math.abs(net)), 0xFF42D392.toInt())
+                else -> addProfileLine("${wallet.currency} · вы в нуле", walletMoney(0.0), 0xFFB8C5D8.toInt())
+            }
+        }
+        profile.addView(TextView(this).apply {
+            text = "Показатели отражают разницу депозитов и выводов, а не гарантированный выигрыш или проигрыш. Не пытайся отыгрываться депозитами."
+            textSize = 11.5f
+            setTextColor(0xFFB7C3FF.toInt())
+            setPadding(0, dp(10), 0, dp(4))
+        })
 
         val stats = findViewById<LinearLayout>(R.id.analyticsSiteStats)
         stats.removeAllViews()
@@ -615,7 +632,7 @@ class MainActivity : AppCompatActivity() {
         val available = labels.mapNotNull { (key, label) -> data.siteStatistics[key]?.let { Triple(key, label, it) } }
         if (available.isEmpty()) {
             stats.addView(TextView(this).apply {
-                text = "Сервер не вернул siteStatistics. Личные данные при этом загружены."
+                text = "Общая статистика пока недоступна: сервер не вернул данные /v1/statistics/state."
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
             })
