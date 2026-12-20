@@ -143,11 +143,37 @@ object Api {
             else -> null
         }
         val main = payload.optJSONObject("main")
-        val rawSiteStats = main?.optJSONObject("siteStatistics")
         val siteKeys = listOf(
             "playersTotal", "upgradesTotal", "boxbattlesTotal",
             "boxOpeningsTotal", "terminalSessionsTotal", "winsTotal"
         )
+
+        // На сайте глобальная статистика подгружается отдельным запросом
+        // GET /v1/statistics/state. В current-state объект main.siteStatistics
+        // может содержать только начальные нули, поэтому запрашиваем источник отдельно.
+        fun findSiteStatistics(obj: JSONObject?, depth: Int = 0): JSONObject? {
+            if (obj == null || depth > 5) return null
+            obj.optJSONObject("siteStatistics")?.let { return it }
+            if (siteKeys.any { obj.has(it) }) return obj
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val child = obj.optJSONObject(keys.next()) ?: continue
+                findSiteStatistics(child, depth + 1)?.let { return it }
+            }
+            return null
+        }
+
+        val statisticsResponse = call("/v1/statistics/state", "GET")
+        val statisticsRoot = if (
+            statisticsResponse.error == null &&
+            !statisticsResponse.unauthorized &&
+            statisticsResponse.status in 200..299
+        ) {
+            unwrap(statisticsResponse.data)
+        } else null
+        val rawSiteStats = findSiteStatistics(statisticsRoot)
+            ?: findSiteStatistics(main)
+            ?: findSiteStatistics(payload)
         val siteStats = linkedMapOf<String, Double>()
         for (key in siteKeys) number(rawSiteStats, key)?.let { siteStats[key] = it }
 
