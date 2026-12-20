@@ -25,8 +25,6 @@ import ru.cs2a.helper.Logs
 import ru.cs2a.helper.MainActivity
 import ru.cs2a.helper.R
 import ru.cs2a.helper.TokenStore
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -35,9 +33,9 @@ class SpamForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loopJob: Job? = null
     @Volatile private var running = false
-    @Volatile private var sentCount = 0
-    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private val client = OkHttpClient.Builder()
+        // Python requests не повторяет POST автоматически; отключаем скрытые повторы OkHttp.
+        .retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
@@ -71,7 +69,6 @@ class SpamForegroundService : Service() {
         }
 
         val intervalMs = TokenStore.getInt("spamDelay", 2000).coerceAtLeast(500)
-        sentCount = 0
         running = true
         SpamState.set(true, "Запуск спамера…")
         Logs.add(this, "spam", "Спамер запущен. Интервал: ${intervalMs} мс", "ok")
@@ -91,26 +88,24 @@ class SpamForegroundService : Service() {
                         break
                     }
                     if (result.restricted) {
-                        val status = "Ограничение чата: " + (result.error ?: "пауза 30 сек.")
+                        val status = "Сервер просит увеличить паузу: " + (result.error ?: "tooMany")
                         Logs.add(this@SpamForegroundService, "spam", status, "bad")
                         SpamState.set(true, status)
                         updateNotification(status)
-                        delay(result.retryAfterMs.coerceIn(5_000L, 900_000L))
+                        delay(result.retryAfterMs.coerceAtLeast(intervalMs.toLong()))
                         continue
                     }
                     if (result.error != null || !result.sent) {
-                        val reason = "Отправка не подтверждена: " + (result.error ?: "неизвестный ответ сервера")
+                        val reason = "Ответ чата: " + (result.error ?: "отправка не подтверждена")
                         Logs.add(this@SpamForegroundService, "spam", reason, "bad")
-                        stopSpamLoop(reason)
-                        stopSelf()
-                        break
+                        SpamState.set(true, reason)
+                        updateNotification(reason)
+                        delay(3_000L)
+                        continue
                     }
-                    sentCount++
-                    val time = timeFormat.format(Date())
-                    val status = "Работает · отправлено: $sentCount · последняя: $time"
-                    Logs.add(this@SpamForegroundService, "spam", "Сообщение отправлено (#$sentCount)", "ok")
-                    SpamState.set(true, status)
-                    updateNotification("Отправлено: $sentCount · $time")
+                    // Успешные отправки не считаем и не записываем в журнал.
+                    SpamState.set(true, "Работает · интервал ${intervalMs} мс")
+                    updateNotification("Работает · интервал ${intervalMs} мс")
                     delay(intervalMs.toLong())
                 } catch (e: CancellationException) {
                     throw e
@@ -131,9 +126,10 @@ class SpamForegroundService : Service() {
         val sent: Boolean = false,
         val banned: Boolean = false,
         val restricted: Boolean = false,
-        val retryAfterMs: Long = 30_000L
+        val retryAfterMs: Long = 3_000L
     )
 
+    /** Ответы разбираются по контракту Python-клиента. HTTP 403 сам по себе не означает бан. */
     private fun sendMessage(message: String, jwt: String): SendResult {
         val payload = JSONObject().put("text", message)
         val request = Request.Builder()
@@ -144,34 +140,35 @@ class SpamForegroundService : Service() {
             .header("Origin", "https://cs2a.run")
             .header("Referer", "https://cs2a.run/")
             .header("Accept", "application/json, text/plain, */*")
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36")
             .build()
         return try {
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
-                val json = try { JSONObject(body) } catch (_: Exception) { null }
-                val text = (body + " " + (json?.toString() ?: "")).lowercase(Locale.ROOT)
-                val ban = Regex("\\b(banned|ban|muted|mute|blocked|blacklisted)\\b|забанен|заблокирован|бан в чате|запрещено писать").containsMatchIn(text)
-                val limited = response.code == 429 || Regex("rate.?limit|too many requests|too fast|cooldown|slow down|flood|ограничени|слишком часто|слишком быстро|подождите|флуд|лимит сообщений").containsMatchIn(text)
-                if (json?.optBoolean("stopped", false) == true || json?.optJSONObject("data")?.optBoolean("stopped", false) == true)
-                    return SendResult(stopped = true)
-                if (ban || response.code == 403)
-                    return SendResult(error = body.take(180).ifBlank { "HTTP ${response.code}: доступ к чату запрещён" }, banned = true)
-                if (limited) {
-                    val retry = json?.optLong("retryAfter", 30L)?.takeIf { it > 0 } ?: 30L
-                    return SendResult(error = body.take(180).ifBlank { "слишком частые сообщения" }, restricted = true, retryAfterMs = (retry * 1000L).coerceIn(5_000L, 900_000L))
+                val root = try { JSONObject(body) } catch (_: Exception) { null }
+                val data = root?.optJSONObject("data")
+                val errorCode = sequenceOf(root?.optString("error").orEmpty(), data?.optString("error").orEmpty())
+                    .firstOrNull { it.isNotBlank() }.orEmpty()
+                val normalizedError = errorCode.lowercase(Locale.ROOT)
+
+                if (data?.optBoolean("stopped", false) == true) return SendResult(stopped = true)
+
+                val rootBanned = root?.optBoolean("failed", false) == true && root.optBoolean("ban", false)
+                val dataBanned = data?.optBoolean("failed", false) == true && data.optBoolean("ban", false)
+                if (rootBanned || dataBanned || normalizedError in setOf("banned", "chatbanned", "userbanned")) {
+                    return SendResult(error = body.take(180).ifBlank { "Сервер сообщил о бане в чате" }, banned = true)
+                }
+
+                if (normalizedError in setOf("tomany", "toomany", "too_many", "too_many_requests") || response.code == 429) {
+                    val retrySeconds = root?.optLong("retryAfter", 3L)?.takeIf { it > 0 } ?: 3L
+                    return SendResult(error = body.take(180).ifBlank { "tooMany" }, restricted = true,
+                        retryAfterMs = (retrySeconds * 1000L).coerceIn(3_000L, 900_000L))
                 }
                 if (response.code == 401) return SendResult(error = "Авторизация отклонена (HTTP 401)")
-                if (!response.isSuccessful) return SendResult(error = "HTTP ${response.code}: " + body.take(180))
-                val confirmed = json?.let { root ->
-                    val keys = listOf("success", "ok", "sent", "accepted", "created")
-                    keys.any { root.opt(it) == true || root.optJSONObject("data")?.opt(it) == true } ||
-                        listOf("status", "state", "result").any {
-                            root.optString(it).lowercase(Locale.ROOT) in setOf("success", "ok", "sent", "accepted", "created")
-                        }
-                } ?: (text.contains("success") || text.contains("sent") || text.contains("успешно"))
-                if (confirmed) SendResult(sent = true)
-                else SendResult(error = "HTTP ${response.code}, но сервер не подтвердил отправку: " + body.take(220).ifBlank { "(пустой ответ)" })
+                if (response.code != 200) return SendResult(error = "HTTP ${response.code}: " + body.take(180))
+
+                // Python-клиент считает успешным ответ только с data == true.
+                if (root?.opt("data") == true) SendResult(sent = true)
+                else SendResult(error = body.take(220).ifBlank { "Неожиданный ответ сервера" })
             }
         } catch (_: java.net.SocketTimeoutException) {
             SendResult(error = "Таймаут ответа сервера")
@@ -179,7 +176,6 @@ class SpamForegroundService : Service() {
             SendResult(error = "Ошибка подключения к серверу")
         }
     }
-
     private fun stopSpamLoop(reason: String) {
         val wasRunning = running
         running = false
