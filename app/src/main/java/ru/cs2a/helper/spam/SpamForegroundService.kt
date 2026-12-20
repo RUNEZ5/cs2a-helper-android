@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -68,13 +69,14 @@ class SpamForegroundService : Service() {
             return
         }
 
-        val intervalMs = TokenStore.getInt("spamDelay", 2000).coerceAtLeast(500)
+        val intervalMs = FIXED_COOLDOWN_MS
         running = true
         SpamState.set(true, "Запуск спамера…")
-        Logs.add(this, "spam", "Спамер запущен. Интервал: ${intervalMs} мс", "ok")
+        Logs.add(this, "spam", "Спамер запущен. Фиксированный интервал: ${intervalMs} мс", "ok")
         updateNotification("Подключение к чату…")
         loopJob = serviceScope.launch {
             while (isActive && running) {
+                val requestStartedAt = SystemClock.elapsedRealtime()
                 try {
                     val result = sendMessage(message, jwt)
                     if (result.stopped) {
@@ -106,7 +108,9 @@ class SpamForegroundService : Service() {
                     // Успешные отправки не считаем и не записываем в журнал.
                     SpamState.set(true, "Работает · интервал ${intervalMs} мс")
                     updateNotification("Работает · интервал ${intervalMs} мс")
-                    delay(intervalMs.toLong())
+                    // Считаем интервал от начала запроса, не прибавляя время ответа сервера.
+                    val elapsed = SystemClock.elapsedRealtime() - requestStartedAt
+                    delay((intervalMs.toLong() - elapsed).coerceAtLeast(0L))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -227,6 +231,7 @@ class SpamForegroundService : Service() {
     }
 
     companion object {
+        private const val FIXED_COOLDOWN_MS = 2020
         const val ACTION_START = "ru.cs2a.helper.spam.START"
         const val ACTION_STOP = "ru.cs2a.helper.spam.STOP"
         const val NOTIF_ID = 42
