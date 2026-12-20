@@ -320,7 +320,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.tabStatus).setOnClickListener { showTab("status") }
         findViewById<Button>(R.id.tabPromo).setOnClickListener { showTab("promo") }
         findViewById<Button>(R.id.tabAnalytics).setOnClickListener { showTab("analytics") }
-        findViewById<Button>(R.id.tabAbout).setOnClickListener { showTab("about") }
         findViewById<TextView>(R.id.topSettingsBtn).setOnClickListener { showAppSettings() }
         findViewById<View>(R.id.topNotificationsBtn).setOnClickListener { showNotificationsInbox() }
 
@@ -372,11 +371,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     3 -> checkForUpdate(silent = false)
                     4 -> exportDiagnosticLogs()
-                    5 -> AlertDialog.Builder(this)
-                        .setTitle("CS2A Helper")
-                        .setMessage("Версия: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})\n\nПомощник для фермы, розыгрышей, чата и промокодов.")
-                        .setPositiveButton("Закрыть", null)
-                        .show()
+                    5 -> showTab("about")
                 }
             }
             .setNegativeButton("Закрыть", null)
@@ -520,7 +515,7 @@ class MainActivity : AppCompatActivity() {
             "promo" -> "Промокоды" to "Поиск, проверка и активация"
             "status" -> "Статус и настройки" to "Аккаунт, обслуживание и диагностика"
             "analytics" -> "Статистика" to "Ваш профиль и общие показатели CS2A"
-            "about" -> "О разработчике" to ""
+            "about" -> "О приложении" to "Информация о разработчике"
             else -> "CS2A Helper" to "Ваш помощник"
         }
         findViewById<TextView>(R.id.pageTitle).text = page.first
@@ -533,8 +528,7 @@ class MainActivity : AppCompatActivity() {
             "spam" to R.id.tabSpam,
             "promo" to R.id.tabPromo,
             "status" to R.id.tabStatus,
-            "analytics" to R.id.tabAnalytics,
-            "about" to R.id.tabAbout
+            "analytics" to R.id.tabAnalytics
         )
         for ((key, id) in tabIds) {
             val tab = findViewById<Button>(id)
@@ -558,28 +552,30 @@ class MainActivity : AppCompatActivity() {
         val nav = findViewById<View>(R.id.bottomNavContainer)
         val tabs = findViewById<View>(R.id.bottomNavTabs)
         val indicator = findViewById<View>(R.id.tabIndicator)
-        val selectedTab = findViewById<View>(tabIds.getValue(name))
-        nav.post {
-            val lp = indicator.layoutParams as android.widget.FrameLayout.LayoutParams
-            lp.width = selectedTab.width
-            lp.height = selectedTab.height
-            lp.leftMargin = 0
-            lp.topMargin = 0
-            indicator.layoutParams = lp
-            val targetX = tabs.x + selectedTab.x
-            val targetY = tabs.y + selectedTab.y
-            indicator.animate().cancel()
-            if (indicator.tag == null) {
-                indicator.x = targetX
-                indicator.y = targetY
-                indicator.tag = true
-            } else {
-                indicator.animate()
-                    .x(targetX)
-                    .y(targetY)
-                    .setDuration(300L)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f))
-                    .start()
+        val selectedTab = tabIds[name]?.let { findViewById<View>(it) }
+        if (selectedTab != null) {
+            nav.post {
+                val lp = indicator.layoutParams as android.widget.FrameLayout.LayoutParams
+                lp.width = selectedTab.width
+                lp.height = selectedTab.height
+                lp.leftMargin = 0
+                lp.topMargin = 0
+                indicator.layoutParams = lp
+                val targetX = tabs.x + selectedTab.x
+                val targetY = tabs.y + selectedTab.y
+                indicator.animate().cancel()
+                if (indicator.tag == null) {
+                    indicator.x = targetX
+                    indicator.y = targetY
+                    indicator.tag = true
+                } else {
+                    indicator.animate()
+                        .x(targetX)
+                        .y(targetY)
+                        .setDuration(300L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f))
+                        .start()
+                }
             }
         }
     }
