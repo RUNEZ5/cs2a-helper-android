@@ -297,8 +297,7 @@ class MainActivity : AppCompatActivity() {
                     "ответственности за блокировки или ограничения аккаунта, а также связанные с этим последствия. " +
                     "Принимая условия, вы подтверждаете, что понимаете риски и не будете предъявлять автору " +
                     "претензии в связи с блокировкой или ограничением аккаунта."
-            )            .setCancelable(false)            .setPositiveButton("Принимаю риски и ответственность") { _, _ ->                getSharedPreferences("app_preferences", MODE_PRIVATE)
-                    .edit()
+            )            .setCancelable(false)            .setPositiveButton("Принимаю риски и ответственность") { _, _ ->                getSharedPreferences("app_preferences", MODE_PRIVATE)                    .edit()
                     .putBoolean(KEY_RISK_WARNING_ACCEPTED, true)
                     .apply()
                 initializeMainUi()
@@ -597,8 +596,7 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.analyticsStatus).text = "Сначала войдите на cs2a.run во вкладке «Статус»."
             return
         }
-        if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return        analyticsLoading = true
-        val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)        refresh.isEnabled = false
+        if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return        analyticsLoading = true        val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)        refresh.isEnabled = false
         refresh.text = "ЗАГРУЖАЮ…"        findViewById<TextView>(R.id.analyticsStatus).text = "Запрашиваю актуальные данные аккаунта и сайта…"
         lifecycleScope.launch {
             try {
@@ -659,14 +657,13 @@ class MainActivity : AppCompatActivity() {
         addProfileLine(profile, "Дата регистрации", formatAnalyticsDate(data.registeredAt))
 
         val rubWallets = data.wallets.filter {
-            it.currency.equals("RUB", true) || it.currency == "₽"
+            it.currencyId == 1 || it.currency.equals("RUB", true) || it.currency == "₽" || it.currency.contains("руб", true)
         }
         val usdWallets = data.wallets.filter {
-            it.currency.equals("USD", true) || it.currency == "$"
+            it.currencyId == 2 || it.currency.equals("USD", true) || it.currency == "$" || it.currency.contains("дол", true)
         }
 
         fun addWalletBlock(title: String, wallets: List<Api.WalletSnapshot>, color: Int, tint: Int) {
-            if (wallets.isEmpty()) return
             val block = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(13), dp(10), dp(13), dp(10))
@@ -683,6 +680,14 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(color)
                 setPadding(0, 0, 0, dp(5))
             })
+            if (wallets.isEmpty()) {
+                block.addView(TextView(this).apply {
+                    text = "Данные по этому кошельку пока недоступны."
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
+                    setPadding(0, dp(6), 0, dp(4))
+                })
+            }
             wallets.forEach { wallet ->
                 fun walletMoney(value: Double?): String =
                     if (value == null) "—" else "${formatAnalyticsNumber(value, 2)} ${wallet.currency}"
@@ -897,8 +902,7 @@ class MainActivity : AppCompatActivity() {
             TokenStore.saveSecret("promoPhone", number)
             TokenStore.setString("promoMirror", PromoActivator.mirrors[mirror.selectedItemPosition])
             TokenStore.setBool("promoAuto", false)
-            TokenStore.setBool("promoScanRequested", false)
-            PromoTelegramService.start(this)            findViewById<TextView>(R.id.promoStatus).text = "Подключаюсь к Telegram…"
+            TokenStore.setBool("promoScanRequested", false)            PromoTelegramService.start(this)            findViewById<TextView>(R.id.promoStatus).text = "Подключаюсь к Telegram…"
         }
         findViewById<Button>(R.id.promoScanBtn).setOnClickListener {
             PromoTelegramService.scanHistory(this)
@@ -1197,8 +1201,7 @@ class MainActivity : AppCompatActivity() {
             val pasted = jwtInput.text.toString().trim()
             val payload = TokenStore.decodeJwtPayload(pasted)
             val exp = payload?.optDouble("exp", 0.0)?.let { (it * 1000.0).toLong() } ?: 0L
-            if (pasted.split(".").size != 3 || payload == null || exp <= System.currentTimeMillis() + 60_000L) {                jwtInput.error = "Вставьте действующий JWT-токен"
-                Toast.makeText(this, "JWT некорректен или срок его действия истёк", Toast.LENGTH_LONG).show()
+            if (pasted.split(".").size != 3 || payload == null || exp <= System.currentTimeMillis() + 60_000L) {                jwtInput.error = "Вставьте действующий JWT-токен"                Toast.makeText(this, "JWT некорректен или срок его действия истёк", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             TokenStore.saveJwt(pasted)
