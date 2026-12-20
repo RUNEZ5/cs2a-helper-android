@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master, design/animated-starfield-transitions, performance-raffles-tab-motion, fix-space-motion-transparent-panels, fix-white-slower-stars-nav-hover, ui-transparent-panels-settings-notifications-stars, ui-unified-clean-promos, fix/raffle-autojoin-restore, fix/raffle-worker-reliability, fix/raffle-state-sync-throttle, fix/android-spam-logs-notification-stop, fix/android-spam-response-detection, fix/spam-fixed-2020ms-cooldown, feature/android-analytics-dashboard, fix/analytics-statistics-and-balance-ui, feature/minimal-notifications-currency-separation]
+    branches: [main, master, design/animated-starfield-transitions, performance-raffles-tab-motion, fix-space-motion-transparent-panels, fix-white-slower-stars-nav-hover, ui-transparent-panels-settings-notifications-stars, ui-unified-clean-promos, fix/raffle-autojoin-restore, fix/raffle-worker-reliability, fix/raffle-state-sync-throttle, fix/android-spam-logs-notification-stop, fix/android-spam-response-detection, fix/spam-fixed-2020ms-cooldown, feature/android-analytics-dashboard, fix/analytics-statistics-and-balance-ui, feature/minimal-notifications-currency-separation, fix/minimal-nav-wallet-cards]
   workflow_dispatch:
     inputs:
       release_version:
