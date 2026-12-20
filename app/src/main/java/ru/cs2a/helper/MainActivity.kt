@@ -596,29 +596,28 @@ class MainActivity : AppCompatActivity() {
         }
         addProfileLine("Аккаунт", data.username)
         addProfileLine("Дата регистрации", formatAnalyticsDate(data.registeredAt))
-        addProfileLine("Текущий баланс", money(data.balance))
-        addProfileLine("Всего депозитов", money(data.totalDeposits), 0xFF42D392.toInt())
-        addProfileLine("Всего выводов", money(data.totalWithdraws), 0xFF63A9FF.toInt())
-
-        // Положительная разница означает, что внесено больше, чем выведено:
-        // это отображаем как «Ваш минус». Отрицательная — как «Вы в плюсе».
-        val net = if (data.totalDeposits != null && data.totalWithdraws != null) {
-            data.totalDeposits - data.totalWithdraws
-        } else null
-        when {
-            net == null -> addProfileLine("Разница депозитов и выводов", "—")
-            net > 0.005 -> {
-                addProfileLine("Ваш минус", money(net), 0xFFFF7777.toInt())
-                profile.addView(TextView(this).apply {
-                    text = "Не расстраивайся. CS2A Helper помогает с рутиной, но не гарантирует прибыль. Не делай депозиты ради отыгрыша — береги деньги."
-                    textSize = 11.5f
-                    setTextColor(0xFFB7C3FF.toInt())
-                    setPadding(0, dp(10), 0, dp(4))
-                })
+        addProfileLine("Финансы по кошелькам", "")
+        for (wallet in data.wallets) {
+            fun walletMoney(value: Double?): String {
+                if (value == null) return "—"
+                return "${formatAnalyticsNumber(value, 2)} ${wallet.currency}"
             }
-            net < -0.005 -> addProfileLine("Вы в плюсе на", money(kotlin.math.abs(net)), 0xFF42D392.toInt())
-            else -> addProfileLine("Вы в нуле", money(0.0), 0xFFB8C5D8.toInt())
+            addProfileLine("${wallet.currency} · баланс", walletMoney(wallet.balance))
+            addProfileLine("${wallet.currency} · депозиты", walletMoney(wallet.totalDeposits), 0xFF42D392.toInt())
+            addProfileLine("${wallet.currency} · выводы", walletMoney(wallet.totalWithdraws), 0xFF63A9FF.toInt())
+            val net = wallet.totalDeposits!! - wallet.totalWithdraws!!
+            when {
+                net > 0.005 -> addProfileLine("${wallet.currency} · ваш минус", walletMoney(net), 0xFFFF7777.toInt())
+                net < -0.005 -> addProfileLine("${wallet.currency} · вы в плюсе на", walletMoney(kotlin.math.abs(net)), 0xFF42D392.toInt())
+                else -> addProfileLine("${wallet.currency} · вы в нуле", walletMoney(0.0), 0xFFB8C5D8.toInt())
+            }
         }
+        profile.addView(TextView(this).apply {
+            text = "Показатели отражают разницу депозитов и выводов, а не гарантированный выигрыш или проигрыш. Не пытайся отыгрываться депозитами."
+            textSize = 11.5f
+            setTextColor(0xFFB7C3FF.toInt())
+            setPadding(0, dp(10), 0, dp(4))
+        })
 
         val stats = findViewById<LinearLayout>(R.id.analyticsSiteStats)
         stats.removeAllViews()
