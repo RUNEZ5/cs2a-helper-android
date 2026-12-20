@@ -76,6 +76,101 @@ object Api {
         return null
     }
 
+    data class AnalyticsSnapshot(
+        val username: String,
+        val registeredAt: String?,
+        val balance: Double?,
+        val currency: String?,
+        val totalDeposits: Double?,
+        val totalWithdraws: Double?,
+        val siteStatistics: Map<String, Double>,
+        val fetchedAt: Long
+    )
+
+    data class AnalyticsResult(val snapshot: AnalyticsSnapshot? = null, val error: String? = null)
+
+    // Читает агрегированный ответ, который сайт использует при загрузке сессии.
+    // montaznayaPena — visitorId из localStorage, а не секрет и не ID аккаунта.
+    suspend fun getAnalytics(): AnalyticsResult {
+        val visitorId = TokenStore.visitorId()
+        if (visitorId.isBlank()) {
+            return AnalyticsResult(error = "Не найден visitorId. Откройте «Войти на cs2a.run», дождитесь полной загрузки сайта и повторите.")
+        }
+        val encoded = java.net.URLEncoder.encode(visitorId, Charsets.UTF_8.name())
+        val response = call("/current-state?montaznayaPena=$encoded", "GET")
+        if (response.error != null) return AnalyticsResult(error = response.error)
+        if (response.unauthorized) return AnalyticsResult(error = AUTH_MSG)
+        if (response.status !in 200..299) return AnalyticsResult(error = "Не удалось получить данные: HTTP ${response.status}")
+
+        val root = response.data ?: return AnalyticsResult(error = "Сервер вернул пустой ответ")
+        val payload = root.optJSONObject("data") ?: root
+        val auth = payload.optJSONObject("auth")
+            ?: return AnalyticsResult(error = "В ответе нет данных авторизации аккаунта")
+        val user = auth.optJSONObject("user")
+            ?: return AnalyticsResult(error = "Аккаунт не найден в ответе. Проверьте вход на cs2a.run")
+
+        val actualUserId = user.opt("id")?.takeUnless { it == JSONObject.NULL }?.toString()
+        val expectedUserId = TokenStore.csgorunUserId()
+        if (actualUserId.isNullOrBlank() || expectedUserId.isNullOrBlank() || actualUserId != expectedUserId) {
+            return AnalyticsResult(error = "Защита профиля: ID аккаунта в ответе не совпал с ID авторизационного JWT. Личные финансы не показаны.")
+        }
+
+        fun number(obj: JSONObject?, key: String): Double? {
+            val value = obj?.opt(key) ?: return null
+            if (value == JSONObject.NULL) return null
+            return when (value) {
+                is Number -> value.toDouble()
+                is String -> value.replace(',', '.').toDoubleOrNull()
+                else -> null
+            }
+        }
+        fun firstText(obj: JSONObject, keys: List<String>): String? {
+            for (key in keys) {
+                val value = obj.opt(key)
+                if (value != null && value != JSONObject.NULL) {
+                    val text = value.toString().trim()
+                    if (text.isNotBlank() && text != "null") return text
+                }
+            }
+            return null
+        }
+
+        val wallet = auth.optJSONObject("wallet")
+        val currencyValue = wallet?.opt("currency")
+        val currency = when (currencyValue) {
+            is JSONObject -> firstText(currencyValue, listOf("symbol", "name", "code"))
+            is String -> currencyValue.takeIf { it.isNotBlank() }
+            else -> null
+        }
+        val main = payload.optJSONObject("main")
+        val rawSiteStats = main?.optJSONObject("siteStatistics")
+        val siteKeys = listOf(
+            "playersTotal", "upgradesTotal", "boxbattlesTotal",
+            "boxOpeningsTotal", "terminalSessionsTotal", "winsTotal"
+        )
+        val siteStats = linkedMapOf<String, Double>()
+        for (key in siteKeys) number(rawSiteStats, key)?.let { siteStats[key] = it }
+
+        val username = firstText(user, listOf("username", "login", "nickname", "name"))
+            ?: TokenStore.csgorunUsername().ifBlank { "Аккаунт #$actualUserId" }
+        val registeredAt = firstText(user, listOf(
+            "createdAt", "created_at", "registeredAt", "registered_at",
+            "registrationDate", "registration_date", "registered"
+        ))
+
+        return AnalyticsResult(
+            snapshot = AnalyticsSnapshot(
+                username = username,
+                registeredAt = registeredAt,
+                balance = number(wallet, "balance"),
+                currency = currency,
+                totalDeposits = number(wallet, "totalDeposits"),
+                totalWithdraws = number(wallet, "totalWithdraws"),
+                siteStatistics = siteStats,
+                fetchedAt = System.currentTimeMillis()
+            )
+        )
+    }
     // ---------------- ферма ----------------
     // Защита от одновременного ручного нажатия и срабатывания будильника.
     private val farmEggMutex = Mutex()
