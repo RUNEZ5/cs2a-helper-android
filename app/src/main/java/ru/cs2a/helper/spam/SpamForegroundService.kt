@@ -34,6 +34,8 @@ class SpamForegroundService : Service() {
     private var loopJob: Job? = null
     @Volatile private var running = false
     private val client = OkHttpClient.Builder()
+        // Python requests не повторяет POST автоматически; отключаем скрытые повторы OkHttp.
+        .retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
