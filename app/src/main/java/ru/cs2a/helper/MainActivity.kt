@@ -596,8 +596,12 @@ class MainActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.analyticsStatus).text = "Сначала войдите на cs2a.run во вкладке «Статус»."
             return
         }
-        if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return        analyticsLoading = true        val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)        refresh.isEnabled = false
-        refresh.text = "ЗАГРУЖАЮ…"        findViewById<TextView>(R.id.analyticsStatus).text = "Запрашиваю актуальные данные аккаунта и сайта…"
+        if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return
+        analyticsLoading = true
+        val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)
+        refresh.isEnabled = false
+        refresh.text = "ЗАГРУЖАЮ…"
+        findViewById<TextView>(R.id.analyticsStatus).text = "Запрашиваю актуальные данные аккаунта и сайта…"
         lifecycleScope.launch {
             try {
                 val result = Api.getAnalytics()
@@ -902,7 +906,9 @@ class MainActivity : AppCompatActivity() {
             TokenStore.saveSecret("promoPhone", number)
             TokenStore.setString("promoMirror", PromoActivator.mirrors[mirror.selectedItemPosition])
             TokenStore.setBool("promoAuto", false)
-            TokenStore.setBool("promoScanRequested", false)            PromoTelegramService.start(this)            findViewById<TextView>(R.id.promoStatus).text = "Подключаюсь к Telegram…"
+            TokenStore.setBool("promoScanRequested", false)
+            PromoTelegramService.start(this)
+            findViewById<TextView>(R.id.promoStatus).text = "Подключаюсь к Telegram…"
         }
         findViewById<Button>(R.id.promoScanBtn).setOnClickListener {
             PromoTelegramService.scanHistory(this)
@@ -939,7 +945,8 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить") { _, _ ->
                     if (PromoActivator.clearCurrentAccountHistory()) {
-                        selectPromoResults(selectedPromoResultsCategory)                        Toast.makeText(this, "История промокодов очищена", Toast.LENGTH_SHORT).show()
+                        selectPromoResults(selectedPromoResultsCategory)
+                        Toast.makeText(this, "История промокодов очищена", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(this, "Нет активного токена аккаунта", Toast.LENGTH_SHORT).show()
                     }
@@ -1201,7 +1208,9 @@ class MainActivity : AppCompatActivity() {
             val pasted = jwtInput.text.toString().trim()
             val payload = TokenStore.decodeJwtPayload(pasted)
             val exp = payload?.optDouble("exp", 0.0)?.let { (it * 1000.0).toLong() } ?: 0L
-            if (pasted.split(".").size != 3 || payload == null || exp <= System.currentTimeMillis() + 60_000L) {                jwtInput.error = "Вставьте действующий JWT-токен"                Toast.makeText(this, "JWT некорректен или срок его действия истёк", Toast.LENGTH_LONG).show()
+            if (pasted.split(".").size != 3 || payload == null || exp <= System.currentTimeMillis() + 60_000L) {
+                jwtInput.error = "Вставьте действующий JWT-токен"
+                Toast.makeText(this, "JWT некорректен или срок его действия истёк", Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
             TokenStore.saveJwt(pasted)
@@ -1235,13 +1244,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.updateBtn).setOnClickListener { checkForUpdate(silent = false) }
-        findViewById<Button>(R.id.exportLogsBtn).setOnClickListener { exportDiagnosticLogs() }        findViewById<TextView>(R.id.appVersion).text = "Версия: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+        findViewById<Button>(R.id.exportLogsBtn).setOnClickListener { exportDiagnosticLogs() }
+        findViewById<TextView>(R.id.appVersion).text = "Версия: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
         refreshStatus()
     }
 
     private fun refreshJwtPasteVisibility() {
         val durationDays = TokenStore.getInt("licenseDurationDays", Int.MIN_VALUE)
-        val allowed = durationDays == -1 || durationDays >= 365        val visibility = if (allowed) View.VISIBLE else View.GONE
+        val allowed = durationDays == -1 || durationDays >= 365
+        val visibility = if (allowed) View.VISIBLE else View.GONE
         findViewById<View>(R.id.jwtPasteLabel).visibility = visibility
         findViewById<EditText>(R.id.jwtPasteInput).visibility = visibility
         findViewById<Button>(R.id.saveJwtBtn).visibility = visibility
