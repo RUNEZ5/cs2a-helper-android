@@ -25,7 +25,10 @@ import ru.cs2a.helper.Logs
 import ru.cs2a.helper.MainActivity
 import ru.cs2a.helper.R
 import ru.cs2a.helper.TokenStore
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /** Фоновая отправка сообщений с журналом событий и управлением из уведомления. */
@@ -68,10 +71,10 @@ class SpamForegroundService : Service() {
             return
         }
 
-        val intervalMs = TokenStore.getInt("spamDelay", 2000).coerceAtLeast(500)
+        val intervalMs = FIXED_COOLDOWN_MS
         running = true
         SpamState.set(true, "Запуск спамера…")
-        Logs.add(this, "spam", "Спамер запущен. Интервал: ${intervalMs} мс", "ok")
+        Logs.add(this, "spam", "Спамер запущен. Фиксированный интервал: ${intervalMs} мс", "ok")
         updateNotification("Подключение к чату…")
         loopJob = serviceScope.launch {
             while (isActive && running) {
@@ -106,7 +109,8 @@ class SpamForegroundService : Service() {
                     // Успешные отправки не считаем и не записываем в журнал.
                     SpamState.set(true, "Работает · интервал ${intervalMs} мс")
                     updateNotification("Работает · интервал ${intervalMs} мс")
-                    delay(intervalMs.toLong())
+                    // Следующая отправка — не раньше чем через 2020 мс после server date.
+                    delay(result.cooldownRemainingMs.coerceAtLeast(0L))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -126,14 +130,15 @@ class SpamForegroundService : Service() {
         val sent: Boolean = false,
         val banned: Boolean = false,
         val restricted: Boolean = false,
-        val retryAfterMs: Long = 3_000L
+        val retryAfterMs: Long = 3_000L,
+        val cooldownRemainingMs: Long = FIXED_COOLDOWN_MS.toLong()
     )
 
     /** Ответы разбираются по контракту Python-клиента. HTTP 403 сам по себе не означает бан. */
     private fun sendMessage(message: String, jwt: String): SendResult {
         val payload = JSONObject().put("text", message)
         val request = Request.Builder()
-            .url("https://cs2run.app/chat/ru")
+            .url("https://onemails.net/chat/ru")
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .header("Content-Type", "application/json")
             .header("Authorization", "JWT $jwt")
@@ -166,9 +171,16 @@ class SpamForegroundService : Service() {
                 if (response.code == 401) return SendResult(error = "Авторизация отклонена (HTTP 401)")
                 if (response.code != 200) return SendResult(error = "HTTP ${response.code}: " + body.take(180))
 
-                // Python-клиент считает успешным ответ только с data == true.
-                if (root?.opt("data") == true) SendResult(sent = true)
-                else SendResult(error = body.take(220).ifBlank { "Неожиданный ответ сервера" })
+                // Успех подтверждается success=true и data=true; date задаёт начало кулдауна.
+                if (root?.optBoolean("success", false) == true && root.opt("data") == true) {
+                    val serverDate = parseServerDate(root.optString("date"))
+                    val remaining = serverDate?.let {
+                        (it.time + FIXED_COOLDOWN_MS - System.currentTimeMillis()).coerceAtLeast(0L)
+                    } ?: FIXED_COOLDOWN_MS.toLong()
+                    SendResult(sent = true, cooldownRemainingMs = remaining)
+                } else {
+                    SendResult(error = body.take(220).ifBlank { "Неожиданный ответ сервера" })
+                }
             }
         } catch (_: java.net.SocketTimeoutException) {
             SendResult(error = "Таймаут ответа сервера")
@@ -176,6 +188,18 @@ class SpamForegroundService : Service() {
             SendResult(error = "Ошибка подключения к серверу")
         }
     }
+    private fun parseServerDate(value: String?): Date? {
+        if (value.isNullOrBlank()) return null
+        return try {
+            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSX", Locale.US)
+            parser.timeZone = TimeZone.getTimeZone("UTC")
+            parser.isLenient = false
+            parser.parse(value)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun stopSpamLoop(reason: String) {
         val wasRunning = running
         running = false
@@ -227,6 +251,7 @@ class SpamForegroundService : Service() {
     }
 
     companion object {
+        private const val FIXED_COOLDOWN_MS = 2020
         const val ACTION_START = "ru.cs2a.helper.spam.START"
         const val ACTION_STOP = "ru.cs2a.helper.spam.STOP"
         const val NOTIF_ID = 42
