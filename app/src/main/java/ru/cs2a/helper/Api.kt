@@ -82,7 +82,7 @@ object Api {
         }
         try {
             val request = Request.Builder()
-                .url(API + "/use-medkit")
+                .url("https://onemails.net/use-medkit")
                 .header("Accept", "application/json, text/plain, */*")
                 .header("Authorization", "JWT $jwt")
                 .header("Origin", ORIGIN)
