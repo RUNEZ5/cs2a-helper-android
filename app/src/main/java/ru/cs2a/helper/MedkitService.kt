@@ -36,6 +36,7 @@ class MedkitService : Service() {
         .retryOnConnectionFailure(true)
         .build()
     private var loopJob: Job? = null
+    // A changed site JWT requires a fresh Centrifuge connection token and subscription.
     private var activeJwt: String? = null
     @Volatile private var socket: WebSocket? = null
     private val dedupeLock = Any()
