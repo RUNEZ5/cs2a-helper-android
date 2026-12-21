@@ -36,6 +36,7 @@ class MedkitService : Service() {
         .retryOnConnectionFailure(true)
         .build()
     private var loopJob: Job? = null
+    private var activeJwt: String? = null
     @Volatile private var socket: WebSocket? = null
     private val dedupeLock = Any()
     private var lastPayload = ""
@@ -62,7 +63,11 @@ class MedkitService : Service() {
             return START_NOT_STICKY
         }
         TokenStore.setBool("medkitAuto", true)
-        if (loopJob?.isActive != true) {
+        val currentJwt = TokenStore.jwt()
+        if (loopJob?.isActive != true || activeJwt != currentJwt) {
+            loopJob?.cancel()
+            socket?.cancel()
+            activeJwt = currentJwt
             loopJob = serviceScope.launch { connectionLoop() }
         }
         return START_STICKY
@@ -193,7 +198,9 @@ class MedkitService : Service() {
         socket?.cancel()
         socket = null
         serviceScope.cancel()
+        activeJwt = null
         running = false
+        requestedJwt = null
         super.onDestroy()
     }
 
@@ -205,6 +212,7 @@ class MedkitService : Service() {
         private const val MEDKIT_CHANNEL = "csgorun:medkit"
 
         @Volatile private var running = false
+        @Volatile private var requestedJwt: String? = null
 
         @Synchronized
         fun start(context: Context) {
@@ -213,8 +221,10 @@ class MedkitService : Service() {
             if (!TokenStore.isApiTokenValid() || TokenStore.visitorId().isBlank() ||
                 TokenStore.getSecret("licenseToken").isBlank()
             ) return
+            val jwt = TokenStore.jwt()
             TokenStore.setBool("medkitAuto", true)
-            if (running) return
+            if (running && requestedJwt == jwt) return
+            requestedJwt = jwt
             ContextCompat.startForegroundService(app, Intent(app, MedkitService::class.java))
         }
 
@@ -223,6 +233,7 @@ class MedkitService : Service() {
             val app = context.applicationContext
             TokenStore.init(app)
             TokenStore.setBool("medkitAuto", false)
+            requestedJwt = null
             app.stopService(Intent(app, MedkitService::class.java))
         }
     }
