@@ -118,7 +118,7 @@ class MedkitService : Service() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val command = JSONObject()
                     .put("id", 1)
-                    .put("connect", JSONObject().put("token", token))
+                    .put("connect", JSONObject().put("token", token).put("name", "js"))
                 webSocket.send(command.toString() + "\n")
             }
 
@@ -146,6 +146,11 @@ class MedkitService : Service() {
                         continue
                     }
                     val push = frame.optJSONObject("push") ?: continue
+                    if (push.has("disconnect")) {
+                        ended.complete(Unit)
+                        webSocket.close(1000, "Centrifuge disconnected")
+                        continue
+                    }
                     if (push.optString("channel") != MEDKIT_CHANNEL) continue
                     val data = push.optJSONObject("pub")?.optJSONObject("data") ?: continue
                     handleMedkitEvent(data)
