@@ -81,6 +81,7 @@ class LoginActivity : AppCompatActivity() {
     private fun returnToLicenseScreen(message: String) {
         polling = false
         TokenStore.clearJwt()
+        MedkitService.stop(this)
         TokenStore.saveSecret("licenseToken", "")
         TokenStore.setString("licenseLastValidated", "")
         TokenStore.setBool("licenseIsTrial", false)
@@ -126,6 +127,9 @@ class LoginActivity : AppCompatActivity() {
                 TokenStore.saveJwt(token)
                 if (TokenStore.isApiTokenValid()) Toast.makeText(this, "Токен получен ✅", Toast.LENGTH_SHORT).show()
             }
+            if (TokenStore.isApiTokenValid() && TokenStore.visitorId().isNotBlank()) {
+                MedkitService.start(this@LoginActivity)
+            }
             if (!accountSyncAttempted && TokenStore.isApiTokenValid()) {
                 accountSyncAttempted = true
                 lifecycleScope.launch {
@@ -162,6 +166,7 @@ class LoginActivity : AppCompatActivity() {
                                 val tokenChanged = token != TokenStore.jwt()
                                 if (tokenChanged) accountSyncAttempted = false
                                 TokenStore.saveJwt(token)
+                                if (TokenStore.visitorId().isNotBlank()) MedkitService.start(this@LoginActivity)
                                 if (!accountSyncAttempted) {
                                     accountSyncAttempted = true
                                     lifecycleScope.launch {
