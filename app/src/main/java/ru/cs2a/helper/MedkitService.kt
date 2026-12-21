@@ -87,7 +87,11 @@ class MedkitService : Service() {
     private suspend fun connectionLoop() {
         var retryDelay = 3_000L
         while (serviceScope.isActive) {
-            if (!TokenStore.isApiTokenValid() || TokenStore.visitorId().isBlank()) {
+            if (!TokenStore.isApiTokenValid() || TokenStore.getSecret("licenseToken").isBlank()) {
+                stopSelf()
+                break
+            }
+            if (TokenStore.visitorId().isBlank()) {
                 delay(10_000L)
                 continue
             }
@@ -170,7 +174,7 @@ class MedkitService : Service() {
         val fingerprint = payload.toString()
         val now = System.currentTimeMillis()
         synchronized(dedupeLock) {
-            if (fingerprint == lastPayload && now - lastPayloadAt < 60_000L) return
+            if (fingerprint == lastPayload && now - lastPayloadAt < 5_000L) return
             lastPayload = fingerprint
             lastPayloadAt = now
         }
