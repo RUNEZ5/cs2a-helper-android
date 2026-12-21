@@ -315,6 +315,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun initializeMainUi() {
         mainUiActive = true
+        if (TokenStore.isApiTokenValid() && TokenStore.visitorId().isNotBlank()) {
+            MedkitService.start(this)
+        }
         // Сначала скрываем все include-панели: в FrameLayout не должно оставаться
         // видимой панели по умолчанию, особенно последней панели «О разработчике».
         panels.values.forEach { it.visibility = View.GONE }
