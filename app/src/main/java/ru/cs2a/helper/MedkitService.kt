@@ -136,6 +136,11 @@ class MedkitService : Service() {
                             webSocket.send(subscribe.toString() + "\n")
                         }
                     }
+                    if (frame.optInt("id") == 2 && frame.has("error")) {
+                        ended.complete(Unit)
+                        webSocket.close(1000, "Centrifuge subscription rejected")
+                        continue
+                    }
                     val push = frame.optJSONObject("push") ?: continue
                     if (push.optString("channel") != MEDKIT_CHANNEL) continue
                     val data = push.optJSONObject("pub")?.optJSONObject("data") ?: continue
