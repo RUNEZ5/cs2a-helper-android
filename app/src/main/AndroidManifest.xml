@@ -45,6 +45,7 @@
 
         <service android:name=".PromoTelegramService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".ActivityStatusService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".MedkitService" android:exported="false" android:foregroundServiceType="dataSync" />
 
         <receiver android:name=".alarm.AlarmReceiver" android:exported="false" />
         <receiver android:name=".alarm.BootReceiver" android:exported="false">

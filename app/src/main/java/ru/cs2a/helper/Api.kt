@@ -57,6 +57,53 @@ object Api {
         }
     }
 
+    /** Получает персональный Centrifuge-токен из штатного current-state сайта. */
+    suspend fun fetchCentrifugeToken(): String? = withContext(Dispatchers.IO) {
+        val visitorId = TokenStore.visitorId().takeIf { it.isNotBlank() } ?: return@withContext null
+        val encoded = java.net.URLEncoder.encode(visitorId, Charsets.UTF_8.name())
+        val response = call("/current-state?montaznayaPena=$encoded", "GET")
+        if (response.unauthorized || response.status !in 200..299) return@withContext null
+        val state = unwrap(response.data)
+        val actualUserId = state.optJSONObject("auth")?.optJSONObject("user")
+            ?.opt("id")?.takeUnless { it == JSONObject.NULL }?.toString()
+        val expectedUserId = TokenStore.csgorunUserId()
+        if (!actualUserId.isNullOrBlank() && !expectedUserId.isNullOrBlank() &&
+            actualUserId != expectedUserId
+        ) return@withContext null
+        state.optJSONObject("main")?.optString("centrifugeToken")
+            ?.takeIf { !it.isNullOrBlank() && it != "null" }
+    }
+
+    /** Отправляет ровно один пустой POST на одно полученное событие аптечки. */
+    suspend fun useMedkit(): ApiResult = withContext(Dispatchers.IO) {
+        val jwt = TokenStore.jwt()
+        if (jwt.isNullOrBlank() || !TokenStore.isApiTokenValid()) {
+            return@withContext ApiResult(0, null, true, AUTH_MSG)
+        }
+        try {
+            val request = Request.Builder()
+                .url("https://onemails.net/use-medkit")
+                .header("Accept", "application/json, text/plain, */*")
+                .header("Authorization", "JWT $jwt")
+                .header("Origin", ORIGIN)
+                .header("Referer", "$ORIGIN/")
+                .post(ByteArray(0).toRequestBody(null))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string()
+                val data = try { if (body.isNullOrBlank()) null else JSONObject(body) } catch (_: Exception) { null }
+                ApiResult(
+                    status = response.code,
+                    data = data,
+                    unauthorized = response.code == 401,
+                    rawBody = body
+                )
+            }
+        } catch (e: Exception) {
+            ApiResult(-1, null, false, e.message ?: "ошибка сети")
+        }
+    }
+
     fun unwrap(d: JSONObject?): JSONObject {
         if (d == null) return JSONObject()
         val inner = d.optJSONObject("data")

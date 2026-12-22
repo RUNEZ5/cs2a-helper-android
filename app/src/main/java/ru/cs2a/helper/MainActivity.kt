@@ -108,6 +108,10 @@ class MainActivity : AppCompatActivity() {
         if (mainUiActive && TokenStore.getSecret("licenseToken").isBlank()) {
             stopLicensedServices()
             showLicenseScreen("Доступ к приложению отозван. Введите действующий лицензионный ключ.")
+            return
+        }
+        if (mainUiActive && TokenStore.isApiTokenValid() && TokenStore.visitorId().isNotBlank()) {
+            MedkitService.start(this)
         }
     }
 
@@ -247,6 +251,7 @@ class MainActivity : AppCompatActivity() {
         }
         TokenStore.setBool("farmAuto", false)
         TokenStore.setBool("promoAuto", false)
+        MedkitService.stop(this)
         stopService(Intent(this, SpamForegroundService::class.java))
         stopService(Intent(this, PromoTelegramService::class.java))
         stopService(Intent(this, ActivityStatusService::class.java))
@@ -310,6 +315,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun initializeMainUi() {
         mainUiActive = true
+        if (TokenStore.isApiTokenValid() && TokenStore.visitorId().isNotBlank()) {
+            MedkitService.start(this)
+        }
         // Сначала скрываем все include-панели: в FrameLayout не должно оставаться
         // видимой панели по умолчанию, особенно последней панели «О разработчике».
         panels.values.forEach { it.visibility = View.GONE }
@@ -1211,6 +1219,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             TokenStore.saveJwt(pasted)
+            if (TokenStore.visitorId().isNotBlank()) MedkitService.start(this)
             jwtInput.text?.clear()
             refreshStatus()
             lifecycleScope.launch {
@@ -1225,6 +1234,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<Button>(R.id.logoutBtn).setOnClickListener {
             TokenStore.clearJwt()
+            MedkitService.stop(this)
             refreshStatus()
             Toast.makeText(this, "Токен удалён", Toast.LENGTH_SHORT).show()
         }
