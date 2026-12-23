@@ -26,6 +26,9 @@ import java.security.SecureRandom
 class PromoTelegramService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var chatId = 0L
+    private var vipChatId = 0L
+    @Volatile private var vipJoinStarted = false
+    private val processedVipLiveMessageCodes = LinkedHashSet<String>()
     @Volatile private var historyScanStarted = false
     @Volatile private var historyScanCancelled = false
     @Volatile private var historyScanJob: Job? = null
@@ -52,6 +55,7 @@ class PromoTelegramService : Service() {
     override fun onCreate() {
         super.onCreate()
         TokenStore.init(this)
+        vipChatId = TokenStore.getString("vipChatId").toLongOrNull() ?: 0L
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Подключение к Telegram…"))
     }
@@ -59,8 +63,17 @@ class PromoTelegramService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null && (TokenStore.getBool("promoAuto") || TokenStore.getBool("promoScanRequested")) && client == null) startClient()
         when (intent?.action) {
+            ACTION_VIP_START -> {
+                TokenStore.setBool("vipAuto", true)
+                if (client == null) startClient() else joinVipChannel()
+            }
+            ACTION_VIP_STOP -> {
+                TokenStore.setBool("vipAuto", false)
+                vipStatus(if (vipChatId != 0L) "VIP · мониторинг остановлен" else "VIP · остановлено")
+            }
             ACTION_STOP -> {
                 TokenStore.setBool("promoAuto", false)
+                TokenStore.setBool("vipAuto", false)
                 try { client?.send(TdApi.Close(), null) } catch (_: Exception) {}
                 client = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -192,6 +205,7 @@ class PromoTelegramService : Service() {
                     TokenStore.setString("promoLoginCode", "")
                     status("Telegram подключён · поиск канала")
                     findChannel()
+                    if (TokenStore.getBool("vipAuto")) joinVipChannel()
                 }
                 is TdApi.AuthorizationStateClosed -> {
                     client = null
@@ -200,17 +214,28 @@ class PromoTelegramService : Service() {
                 else -> status("Состояние Telegram: ${state.javaClass.simpleName}")
             }
             is TdApi.UpdateNewMessage -> {
-                if (TokenStore.getBool("promoAuto") && obj.message.chatId == chatId) {
-                    scope.launch { processMessage(obj.message, false) }
+                when {
+                    TokenStore.getBool("promoAuto") && obj.message.chatId == chatId ->
+                        scope.launch { processMessage(obj.message, false) }
+                    TokenStore.getBool("vipAuto") && vipChatId != 0L && obj.message.chatId == vipChatId ->
+                        scope.launch { processVipMessage(obj.message) }
                 }
             }
             is TdApi.UpdateMessageEdited -> {
-                if (TokenStore.getBool("promoAuto") && obj.chatId == chatId) {
-                    // Telegram does not resend edited posts as UpdateNewMessage.
-                    // Fetch the updated message and run the same parser/activation flow.
-                    client?.send(TdApi.GetMessage(obj.chatId, obj.messageId)) { result ->
-                        if (result is TdApi.Message && TokenStore.getBool("promoAuto")) {
-                            scope.launch { processMessage(result, false) }
+                when {
+                    TokenStore.getBool("promoAuto") && obj.chatId == chatId -> {
+                        // Existing @promo_runs edit handling is intentionally unchanged.
+                        client?.send(TdApi.GetMessage(obj.chatId, obj.messageId)) { result ->
+                            if (result is TdApi.Message && TokenStore.getBool("promoAuto")) {
+                                scope.launch { processMessage(result, false) }
+                            }
+                        }
+                    }
+                    TokenStore.getBool("vipAuto") && vipChatId != 0L && obj.chatId == vipChatId -> {
+                        client?.send(TdApi.GetMessage(obj.chatId, obj.messageId)) { result ->
+                            if (result is TdApi.Message && TokenStore.getBool("vipAuto")) {
+                                scope.launch { processVipMessage(result) }
+                            }
                         }
                     }
                 }
@@ -243,6 +268,81 @@ class PromoTelegramService : Service() {
         }
     }
 
+    /**
+     * VIP uses its own private invite-link join and parser. The public @promo_runs
+     * lookup and its history/activation pipeline above remain independent.
+     */
+    private fun joinVipChannel() {
+        if (!TokenStore.getBool("vipAuto") || vipJoinStarted) return
+        if (vipChatId != 0L) {
+            client?.send(TdApi.OpenChat(vipChatId)) { result ->
+                if (result is TdApi.Error) vipStatus("VIP · не удалось открыть канал: ${result.message}")
+                else vipStatus("VIP · мониторинг активен")
+            }
+            return
+        }
+        vipJoinStarted = true
+        vipStatus("VIP · проверяю приглашение и вступаю в канал…")
+        client?.send(TdApi.JoinChatByInviteLink(VIP_INVITE_LINK)) { result ->
+            vipJoinStarted = false
+            when (result) {
+                is TdApi.Chat -> {
+                    vipChatId = result.id
+                    TokenStore.setString("vipChatId", result.id.toString())
+                    client?.send(TdApi.OpenChat(result.id)) { openResult ->
+                        if (openResult is TdApi.Error) vipStatus("VIP · канал подключён, но не удалось открыть: ${openResult.message}")
+                        else vipStatus("VIP · канал подключён, мониторинг активен")
+                    }
+                }
+                is TdApi.Error -> vipStatus("VIP · не удалось вступить: ${result.message}. Проверьте ссылку и доступ аккаунта.")
+                else -> vipStatus("VIP · Telegram вернул неожиданный ответ при вступлении")
+            }
+        }
+    }
+
+    private suspend fun processVipMessage(message: TdApi.Message) {
+        val formatted = when (val content = message.content) {
+            is TdApi.MessageText -> content.text
+            is TdApi.MessagePhoto -> content.caption
+            is TdApi.MessageVideo -> content.caption
+            is TdApi.MessageAnimation -> content.caption
+            is TdApi.MessageDocument -> content.caption
+            is TdApi.MessageAudio -> content.caption
+            else -> return
+        }
+        val body = formatted.text ?: return
+        val entities = formatted.entities.mapNotNull { entity ->
+            if (entity.type.javaClass.simpleName !in setOf("TextEntityTypeCode", "TextEntityTypePre", "TextEntityTypePreCode")) return@mapNotNull null
+            val start = entity.offset.coerceAtLeast(0)
+            val end = (start + entity.length).coerceAtMost(body.length)
+            if (start >= end) null else body.substring(start, end)
+        }
+        val codes = VipPromoParser.extract(body, entities)
+        for (code in codes) {
+            val key = "${message.chatId}:${message.id}:$code"
+            val isNew = synchronized(processedVipLiveMessageCodes) {
+                val added = processedVipLiveMessageCodes.add(key)
+                while (processedVipLiveMessageCodes.size > 5000) {
+                    val iterator = processedVipLiveMessageCodes.iterator()
+                    if (iterator.hasNext()) { iterator.next(); iterator.remove() } else break
+                }
+                added
+            }
+            if (!isNew || PromoActivator.alreadyProcessed(code)) continue
+            Logs.add(this, "promo", "VIP · найден код: $code", "ok")
+            val result = PromoActivator.enqueue(code, TokenStore.getString("promoMirror", "cs2a.run")) { response ->
+                Logs.add(this@PromoTelegramService, "promo", "VIP · ${response.code}: ${response.message}" + if (response.status > 0) " (HTTP ${response.status})" else "", if (response.activated) "ok" else "bad")
+            }
+            if (result.message != "запрос отправлен; ожидание ответа не блокирует очередь") {
+                Logs.add(this, "promo", "VIP · ${result.code}: ${result.message}", "bad")
+            }
+        }
+    }
+
+    private fun vipStatus(text: String) {
+        TokenStore.setString("vipStatus", text)
+        Logs.add(this, "promo", text)
+    }
     private fun scanHistory() {
         if (TokenStore.getBool("licenseIsTrial")) {
             TokenStore.setBool("promoScanRequested", false)
@@ -414,7 +514,10 @@ class PromoTelegramService : Service() {
 
     companion object {
         const val ACTION_START = "ru.cs2a.helper.PROMO_START"
+        const val ACTION_VIP_START = "ru.cs2a.helper.PROMO_VIP_START"
+        const val ACTION_VIP_STOP = "ru.cs2a.helper.PROMO_VIP_STOP"
         const val ACTION_STOP = "ru.cs2a.helper.PROMO_STOP"
+        private const val VIP_INVITE_LINK = "https://t.me/+28-KKLs6y8Y4ZGE0"
         const val ACTION_SCAN_HISTORY = "ru.cs2a.helper.PROMO_SCAN_HISTORY"
         const val ACTION_MONITOR_START = "ru.cs2a.helper.PROMO_MONITOR_START"
         const val ACTION_MONITOR_STOP = "ru.cs2a.helper.PROMO_MONITOR_STOP"
@@ -430,6 +533,14 @@ class PromoTelegramService : Service() {
         }
         fun stop(context: Context) {
             context.startService(Intent(context, PromoTelegramService::class.java).setAction(ACTION_MONITOR_STOP))
+        }
+        fun startVipMonitoring(context: Context) {
+            androidx.core.content.ContextCompat.startForegroundService(
+                context, Intent(context, PromoTelegramService::class.java).setAction(ACTION_VIP_START)
+            )
+        }
+        fun stopVipMonitoring(context: Context) {
+            context.startService(Intent(context, PromoTelegramService::class.java).setAction(ACTION_VIP_STOP))
         }
         fun scanHistory(context: Context) {
             if (TokenStore.getBool("licenseIsTrial")) return
