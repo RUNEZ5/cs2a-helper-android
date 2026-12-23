@@ -15,7 +15,7 @@ object VipPromoParser {
         if (message.isBlank()) return emptyList()
         val found = LinkedHashSet<String>()
         entityTexts.forEach { raw ->
-            val value = raw.trim().trim(charArrayOf(96.toChar(), ' ', '\n', '\r', ':', '—', '-'))
+            val value = raw.trim().trim { it.isWhitespace() || it == 96.toChar() || it == ':' || it == '—' || it == '-' }
             if (candidate.matches(value) && PromoCodeParser.isValidCandidate(value)) found.add(value.uppercase(Locale.ROOT))
         }
         labelledCode.findAll(message).forEach { match ->
@@ -25,7 +25,7 @@ object VipPromoParser {
         val lines = message.lines()
         lines.forEachIndexed { index, line ->
             if (labelOnly.matches(line) && index + 1 < lines.size) {
-                val next = lines[index + 1].trim().trim(charArrayOf(96.toChar(), ' ', ':', '—', '-'))
+                val next = lines[index + 1].trim().trim { it.isWhitespace() || it == 96.toChar() || it == ':' || it == '—' || it == '-' }
                 if (candidate.matches(next) && PromoCodeParser.isValidCandidate(next)) found.add(next.uppercase(Locale.ROOT))
             }
         }
