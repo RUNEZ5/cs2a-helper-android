@@ -251,6 +251,9 @@ class MainActivity : AppCompatActivity() {
         }
         TokenStore.setBool("farmAuto", false)
         TokenStore.setBool("promoAuto", false)
+        TokenStore.setBool("vipAuto", false)
+        TokenStore.setBool("promoScanRequested", false)
+        TokenStore.setBool("vipScanRequested", false)
         MedkitService.stop(this)
         stopService(Intent(this, SpamForegroundService::class.java))
         stopService(Intent(this, PromoTelegramService::class.java))
