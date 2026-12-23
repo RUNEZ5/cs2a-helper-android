@@ -251,6 +251,9 @@ class MainActivity : AppCompatActivity() {
         }
         TokenStore.setBool("farmAuto", false)
         TokenStore.setBool("promoAuto", false)
+        TokenStore.setBool("vipAuto", false)
+        TokenStore.setBool("promoScanRequested", false)
+        TokenStore.setBool("vipScanRequested", false)
         MedkitService.stop(this)
         stopService(Intent(this, SpamForegroundService::class.java))
         stopService(Intent(this, PromoTelegramService::class.java))
@@ -927,6 +930,26 @@ class MainActivity : AppCompatActivity() {
             PromoTelegramService.startMonitoring(this)
             findViewById<TextView>(R.id.promoStatus).text = "Запускаю мониторинг канала…"
         }
+        findViewById<Button>(R.id.vipScanBtn).setOnClickListener {
+            if (TokenStore.getString("promoApiId").isBlank() || TokenStore.getSecret("promoApiHash").isBlank() || TokenStore.getSecret("promoPhone").isBlank()) {
+                Toast.makeText(this, "Сначала заполните и подключите Telegram выше", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (!TokenStore.isApiTokenValid()) {
+                Toast.makeText(this, "Сначала войдите на выбранное зеркало CS2A во вкладке «Статус»", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (TokenStore.getBool("licenseIsTrial")) {
+                Toast.makeText(this, "Проверка истории недоступна в тестовом периоде", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            PromoTelegramService.scanVipHistory(this)
+            findViewById<TextView>(R.id.vipScanStatus).text = "VIP · подключаюсь и проверяю историю…"
+        }
+        findViewById<Button>(R.id.vipScanStopBtn).setOnClickListener {
+            PromoTelegramService.stopVipHistoryScan(this)
+            findViewById<TextView>(R.id.vipScanStatus).text = "VIP · останавливаю проверку…"
+        }
         findViewById<Button>(R.id.vipMonitorBtn).setOnClickListener {
             if (TokenStore.getString("promoApiId").isBlank() || TokenStore.getSecret("promoApiHash").isBlank() || TokenStore.getSecret("promoPhone").isBlank()) {
                 Toast.makeText(this, "Сначала заполните и подключите Telegram выше", Toast.LENGTH_LONG).show()
@@ -1356,6 +1379,7 @@ class MainActivity : AppCompatActivity() {
                 val promoStatus = TokenStore.getString("promoStatus", "Остановлено").ifBlank { "Остановлено" }
                 findViewById<TextView>(R.id.promoStatus).text = promoStatus
                 findViewById<TextView>(R.id.vipStatus).text = TokenStore.getString("vipStatus", "VIP · не подключён")
+                findViewById<TextView>(R.id.vipScanStatus).text = TokenStore.getString("vipScanStatus", "VIP · проверка не запущена")
                 refreshPromoAuthUi(promoStatus)
                 findViewById<TextView>(R.id.promoLog).text = Logs.render(this, "promo")
                 findViewById<TextView>(R.id.promoResultsList).text = PromoActivator.historyForCategory(selectedPromoResultsCategory)

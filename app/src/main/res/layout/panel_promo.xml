@@ -28,25 +28,40 @@
  <Spinner android:id="@+id/promoMirror" android:layout_width="match_parent" android:layout_height="48dp"/>
  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Поиск истории: с 26.02.2026 · активации: фиксированный интервал 1 секунда" android:textColor="@color/textDim" android:textSize="12sp" android:layout_marginTop="8dp"/>
  <Button android:id="@+id/promoStartBtn" android:layout_width="match_parent" android:layout_height="50dp" android:text="Сохранить настройки и подключить Telegram" android:layout_marginTop="14dp"/>
- <LinearLayout android:id="@+id/promoHistoryScanCard" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="16dp" android:padding="12dp" android:background="@color/card">
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ПРОВЕРКА ИСТОРИИ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Поиск промокодов в предыдущих публикациях." android:textColor="@color/textDim" android:textSize="12sp"/>
-  <Button android:id="@+id/promoScanBtn" android:layout_width="match_parent" android:layout_height="48dp" android:text="Начать проверку промо" android:layout_marginTop="8dp"/>
-  <Button android:id="@+id/promoScanStopBtn" android:layout_width="match_parent" android:layout_height="48dp" android:text="Остановить проверку промо" android:layout_marginTop="6dp"/>
- </LinearLayout>
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="10dp" android:padding="12dp" android:background="@color/card">
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="МОНИТОРИНГ НОВЫХ ПРОМО" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Автоматическое отслеживание новых публикаций." android:textColor="@color/textDim" android:textSize="12sp"/>
-  <Button android:id="@+id/promoMonitorBtn" android:layout_width="match_parent" android:layout_height="48dp" android:text="Начать мониторинг" android:layout_marginTop="8dp"/>
-  <Button android:id="@+id/promoStopBtn" android:layout_width="match_parent" android:layout_height="48dp" android:text="Остановить мониторинг" android:layout_marginTop="6dp"/>
- </LinearLayout>
- <TextView android:id="@+id/promoStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Остановлено" android:textColor="@color/textDim" android:layout_marginTop="12dp"/>
- <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="12dp" android:padding="12dp" android:background="@color/card">
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="VIP · ПРИВАТНЫЙ TELEGRAM-КАНАЛ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Отдельный мониторинг VIP-публикаций. Для подключения приложение вступит в канал через приглашение от вашего Telegram-аккаунта." android:textColor="@color/textDim" android:textSize="12sp"/>
-  <Button android:id="@+id/vipMonitorBtn" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:text="Вступить и начать VIP-мониторинг"/>
-  <Button android:id="@+id/vipStopBtn" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="6dp" android:text="Остановить VIP-мониторинг"/>
-  <TextView android:id="@+id/vipStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="VIP · не подключён" android:textColor="@color/textDim" android:textSize="12sp"/>
+ <LinearLayout android:id="@+id/promoSourcesCard" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="16dp" android:padding="12dp" android:background="@color/card">
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ИСТОЧНИКИ ПРОМОКОДОВ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="10dp" android:padding="10dp" android:background="@drawable/panel_surface">
+   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ОБЫЧНЫЕ ПРОМО · @promo_runs" android:textColor="@color/text" android:textStyle="bold" android:textSize="14sp"/>
+   <LinearLayout android:id="@+id/promoHistoryScanCard" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="8dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Проверка публикаций" android:textColor="@color/textDim" android:textSize="12sp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="5dp">
+     <Button android:id="@+id/promoScanBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="Проверить" android:textSize="12sp"/>
+     <Button android:id="@+id/promoScanStopBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Остановить" android:textSize="12sp"/>
+    </LinearLayout>
+   </LinearLayout>
+   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Новые публикации" android:textColor="@color/textDim" android:textSize="12sp"/>
+   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="5dp">
+    <Button android:id="@+id/promoMonitorBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="Запустить" android:textSize="12sp"/>
+    <Button android:id="@+id/promoStopBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Остановить" android:textSize="12sp"/>
+   </LinearLayout>
+   <TextView android:id="@+id/promoStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Остановлено" android:textColor="@color/textDim" android:layout_marginTop="8dp" android:textSize="12sp"/>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="10dp" android:padding="10dp" android:background="@drawable/panel_surface">
+   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="VIP ПРОМО · ПРИВАТНЫЙ КАНАЛ" android:textColor="@color/text" android:textStyle="bold" android:textSize="14sp"/>
+   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Проверка старых публикаций и отдельный мониторинг новых VIP-кодов." android:textColor="@color/textDim" android:textSize="12sp"/>
+   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Проверка публикаций" android:textColor="@color/textDim" android:textSize="12sp"/>
+   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="5dp">
+    <Button android:id="@+id/vipScanBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="Проверить" android:textSize="12sp"/>
+    <Button android:id="@+id/vipScanStopBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Остановить" android:textSize="12sp"/>
+   </LinearLayout>
+   <TextView android:id="@+id/vipScanStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="VIP · проверка не запущена" android:textColor="@color/textDim" android:textSize="12sp"/>
+   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Новые публикации" android:textColor="@color/textDim" android:textSize="12sp"/>
+   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="5dp">
+    <Button android:id="@+id/vipMonitorBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="Вступить и запустить" android:textSize="12sp"/>
+    <Button android:id="@+id/vipStopBtn" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:layout_marginStart="6dp" android:text="Остановить" android:textSize="12sp"/>
+   </LinearLayout>
+   <TextView android:id="@+id/vipStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="VIP · не подключён" android:textColor="@color/textDim" android:textSize="12sp"/>
+  </LinearLayout>
  </LinearLayout>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="16dp" android:padding="12dp" android:background="@color/card">
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ИСТОРИЯ АКТИВАЦИИ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
