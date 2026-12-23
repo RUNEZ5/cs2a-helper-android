@@ -8,14 +8,14 @@ import java.util.Locale
  * percentages and reaction instructions are deliberately ignored.
  */
 object VipPromoParser {
-    private val labelledCode = Regex("""(?iu)(?:промокод|промо[- ]?код|promo\\s*code|код)\\s*[:：—-]\\s*([\\p{L}\\p{N}]{4,40})""")
-    private val labelOnly = Regex("""(?iu)^\\s*(?:промокод|промо[- ]?код|promo\\s*code|код)\\s*[:：—-]?\\s*$""")
-    private val candidate = Regex("""[\\p{L}\\p{N}]{4,40}""")
+    private val labelledCode = Regex("""(?iu)(?:промокод|промо[- ]?код|promo\s*code|код)\s*[:：—-]\s*([\p{L}\p{N}]{4,40})""")
+    private val labelOnly = Regex("""(?iu)^\s*(?:промокод|промо[- ]?код|promo\s*code|код)\s*[:：—-]?\s*$""")
+    private val candidate = Regex("""[\p{L}\p{N}]{4,40}""")
     fun extract(message: String, entityTexts: List<String> = emptyList()): List<String> {
         if (message.isBlank()) return emptyList()
         val found = LinkedHashSet<String>()
         entityTexts.forEach { raw ->
-            val value = raw.trim().trim(charArrayOf(96.toChar(), ' ', '\\n', '\\r', ':', '—', '-'))
+            val value = raw.trim().trim(charArrayOf(96.toChar(), ' ', '\n', '\r', ':', '—', '-'))
             if (candidate.matches(value) && PromoCodeParser.isValidCandidate(value)) found.add(value.uppercase(Locale.ROOT))
         }
         labelledCode.findAll(message).forEach { match ->
