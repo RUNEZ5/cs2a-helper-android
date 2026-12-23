@@ -927,6 +927,22 @@ class MainActivity : AppCompatActivity() {
             PromoTelegramService.startMonitoring(this)
             findViewById<TextView>(R.id.promoStatus).text = "Запускаю мониторинг канала…"
         }
+        findViewById<Button>(R.id.vipMonitorBtn).setOnClickListener {
+            if (TokenStore.getString("promoApiId").isBlank() || TokenStore.getSecret("promoApiHash").isBlank() || TokenStore.getSecret("promoPhone").isBlank()) {
+                Toast.makeText(this, "Сначала заполните и подключите Telegram выше", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            if (!TokenStore.isApiTokenValid()) {
+                Toast.makeText(this, "Сначала войдите на выбранное зеркало CS2A во вкладке «Статус»", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            PromoTelegramService.startVipMonitoring(this)
+            findViewById<TextView>(R.id.vipStatus).text = "VIP · подключаю приватный канал…"
+        }
+        findViewById<Button>(R.id.vipStopBtn).setOnClickListener {
+            PromoTelegramService.stopVipMonitoring(this)
+            findViewById<TextView>(R.id.vipStatus).text = "VIP · мониторинг остановлен"
+        }
         findViewById<Button>(R.id.promoSubmitCodeBtn).setOnClickListener {
             val value = code.text.toString().trim()
             if (value.isBlank()) { Toast.makeText(this, "Введите код из Telegram", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
@@ -1339,6 +1355,7 @@ class MainActivity : AppCompatActivity() {
             "promo" -> {
                 val promoStatus = TokenStore.getString("promoStatus", "Остановлено").ifBlank { "Остановлено" }
                 findViewById<TextView>(R.id.promoStatus).text = promoStatus
+                findViewById<TextView>(R.id.vipStatus).text = TokenStore.getString("vipStatus", "VIP · не подключён")
                 refreshPromoAuthUi(promoStatus)
                 findViewById<TextView>(R.id.promoLog).text = Logs.render(this, "promo")
                 findViewById<TextView>(R.id.promoResultsList).text = PromoActivator.historyForCategory(selectedPromoResultsCategory)
