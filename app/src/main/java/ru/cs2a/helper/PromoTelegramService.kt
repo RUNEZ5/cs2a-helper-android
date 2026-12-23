@@ -28,6 +28,7 @@ class PromoTelegramService : Service() {
     private var chatId = 0L
     private var vipChatId = 0L
     @Volatile private var vipJoinStarted = false
+    @Volatile private var tdlibReady = false
     @Volatile private var vipHistoryScanStarted = false
     @Volatile private var vipHistoryScanCancelled = false
     @Volatile private var vipHistoryScanJob: Job? = null
@@ -165,6 +166,7 @@ class PromoTelegramService : Service() {
 
     private fun startClient() {
         if (client != null) return
+        tdlibReady = false
         val apiId = TokenStore.getString("promoApiId").toIntOrNull()
         val apiHash = TokenStore.getSecret("promoApiHash")
         val phone = TokenStore.getSecret("promoPhone")
@@ -228,6 +230,7 @@ class PromoTelegramService : Service() {
                     status("Требуется пароль двухэтапной аутентификации")
                 }
                 is TdApi.AuthorizationStateReady -> {
+                    tdlibReady = true
                     TokenStore.setString("promoAuthStage", "none")
                     TokenStore.saveSecret("promo2fa", "")
                     TokenStore.setString("promoLoginCode", "")
@@ -236,6 +239,7 @@ class PromoTelegramService : Service() {
                     if (TokenStore.getBool("vipAuto") || TokenStore.getBool("vipScanRequested")) joinVipChannel()
                 }
                 is TdApi.AuthorizationStateClosed -> {
+                    tdlibReady = false
                     client = null
                     if (TokenStore.getBool("promoAuto")) status("Сессия Telegram закрыта")
                 }
@@ -278,6 +282,7 @@ class PromoTelegramService : Service() {
     }
 
     private fun findChannel() {
+        if (!tdlibReady) return
         if (channelSearchStarted) return
         channelSearchStarted = true
         client?.send(TdApi.SearchPublicChat("@promo_runs")) { result ->
@@ -302,6 +307,10 @@ class PromoTelegramService : Service() {
      */
     private fun joinVipChannel() {
         if ((!TokenStore.getBool("vipAuto") && !TokenStore.getBool("vipScanRequested")) || vipJoinStarted) return
+        if (!tdlibReady) {
+            vipStatus("VIP · ожидаю завершения авторизации Telegram…")
+            return
+        }
         if (vipChatId != 0L) {
             // The saved chat ID can be stale if the user left the channel or changed accounts.
             // Check the invite first: chatId is non-zero only while this account is a member.
