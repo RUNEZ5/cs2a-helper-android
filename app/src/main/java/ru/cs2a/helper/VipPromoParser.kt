@@ -23,10 +23,15 @@ object VipPromoParser {
             if (PromoCodeParser.isValidCandidate(value)) found.add(value.uppercase(Locale.ROOT))
         }
         val lines = message.lines()
-        lines.forEachIndexed { index, line ->
+        lines.forEachIndexed { index, originalLine ->
+            val line = originalLine.trim().trim { it == 96.toChar() || it == ':' || it == '—' || it == '-' }
             if (labelOnly.matches(line) && index + 1 < lines.size) {
-                val next = lines[index + 1].trim().trim { it.isWhitespace() || it == 96.toChar() || it == ':' || it == '—' || it == '-' }
+                val next = lines[index + 1].trim().trim { it == 96.toChar() || it == ':' || it == '—' || it == '-' }
                 if (candidate.matches(next) && PromoCodeParser.isValidCandidate(next)) found.add(next.uppercase(Locale.ROOT))
+            } else if (candidate.matches(line) && PromoCodeParser.isValidCandidate(line)) {
+                val hasDigit = line.any(Char::isDigit)
+                val isLongUppercase = line.length >= 8 && line.any(Char::isLetter) && line.filter(Char::isLetter).all(Char::isUpperCase)
+                if (hasDigit || isLongUppercase) found.add(line.uppercase(Locale.ROOT))
             }
         }
         return found.toList()
