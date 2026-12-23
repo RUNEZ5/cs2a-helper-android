@@ -41,6 +41,13 @@
   <Button android:id="@+id/promoStopBtn" android:layout_width="match_parent" android:layout_height="48dp" android:text="Остановить мониторинг" android:layout_marginTop="6dp"/>
  </LinearLayout>
  <TextView android:id="@+id/promoStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Остановлено" android:textColor="@color/textDim" android:layout_marginTop="12dp"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="12dp" android:padding="12dp" android:background="@color/card">
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="VIP · ПРИВАТНЫЙ TELEGRAM-КАНАЛ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Отдельный мониторинг VIP-публикаций. Для подключения приложение вступит в канал через приглашение от вашего Telegram-аккаунта." android:textColor="@color/textDim" android:textSize="12sp"/>
+  <Button android:id="@+id/vipMonitorBtn" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:text="Вступить и начать VIP-мониторинг"/>
+  <Button android:id="@+id/vipStopBtn" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="6dp" android:text="Остановить VIP-мониторинг"/>
+  <TextView android:id="@+id/vipStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="VIP · не подключён" android:textColor="@color/textDim" android:textSize="12sp"/>
+ </LinearLayout>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="16dp" android:padding="12dp" android:background="@color/card">
   <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="ИСТОРИЯ АКТИВАЦИИ" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp"/>
   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="6dp">
