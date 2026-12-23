@@ -61,7 +61,7 @@ class PromoTelegramService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent == null && (TokenStore.getBool("promoAuto") || TokenStore.getBool("promoScanRequested")) && client == null) startClient()
+        if (intent == null && (TokenStore.getBool("promoAuto") || TokenStore.getBool("vipAuto") || TokenStore.getBool("promoScanRequested")) && client == null) startClient()
         when (intent?.action) {
             ACTION_VIP_START -> {
                 TokenStore.setBool("vipAuto", true)
@@ -508,7 +508,7 @@ class PromoTelegramService : Service() {
         historyScanCancelled = true
         historyScanJob?.cancel()
         scope.cancel()
-        if (!TokenStore.getBool("promoAuto")) client = null
+        if (!TokenStore.getBool("promoAuto") && !TokenStore.getBool("vipAuto")) client = null
         super.onDestroy()
     }
 
