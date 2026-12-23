@@ -303,12 +303,26 @@ class PromoTelegramService : Service() {
     private fun joinVipChannel() {
         if ((!TokenStore.getBool("vipAuto") && !TokenStore.getBool("vipScanRequested")) || vipJoinStarted) return
         if (vipChatId != 0L) {
-            client?.send(TdApi.OpenChat(vipChatId)) { result ->
-                if (result is TdApi.Error) vipStatus("VIP · не удалось открыть канал: ${result.message}")
-                else onVipChannelReady()
+            // The saved chat ID can be stale if the user left the channel or changed accounts.
+            // Check the invite first: chatId is non-zero only while this account is a member.
+            vipJoinStarted = true
+            client?.send(TdApi.CheckChatInviteLink(VIP_INVITE_LINK)) { inviteResult ->
+                vipJoinStarted = false
+                if (inviteResult is TdApi.ChatInviteLinkInfo && inviteResult.chatId != 0L) {
+                    handleVipChatReady(inviteResult.chatId)
+                } else {
+                    vipChatId = 0L
+                    TokenStore.setString("vipChatId", "")
+                    requestVipInviteJoin()
+                }
             }
             return
         }
+        requestVipInviteJoin()
+    }
+
+    private fun requestVipInviteJoin() {
+        if ((!TokenStore.getBool("vipAuto") && !TokenStore.getBool("vipScanRequested")) || vipJoinStarted) return
         vipJoinStarted = true
         vipStatus("VIP · проверяю приглашение и доступ аккаунта…")
         client?.send(TdApi.JoinChatByInviteLink(VIP_INVITE_LINK)) { result ->
