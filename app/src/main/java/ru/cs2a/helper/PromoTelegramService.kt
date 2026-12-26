@@ -407,7 +407,8 @@ class PromoTelegramService : Service() {
     }
 
     private suspend fun processVipCodes(codes: List<String>, fromHistory: Boolean, chatId: Long? = null, messageId: Long? = null) {
-        for (code in codes) {
+        // Keep post discovery and extraction unchanged; only process codes in reverse post order.
+        for (code in codes.asReversed()) {
             if (fromHistory && vipHistoryScanCancelled) return
             if (fromHistory && PromoActivator.historyAttempted(code)) continue
             if (!fromHistory && chatId != null && messageId != null) {
@@ -622,7 +623,8 @@ class PromoTelegramService : Service() {
     }
 
     private suspend fun processCodes(codes: List<String>, fromHistory: Boolean, messageId: Long? = null) {
-        for (code in codes) {
+        // Keep post discovery and extraction unchanged; only process codes in reverse post order.
+        for (code in codes.asReversed()) {
             if (fromHistory && historyScanCancelled) return
             if (fromHistory && PromoActivator.historyAttempted(code)) continue
             if (!fromHistory && messageId != null && !markLiveMessageCode(messageId, code)) continue
