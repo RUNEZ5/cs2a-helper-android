@@ -11,9 +11,10 @@ import org.json.JSONObject
 object TokenStore {
     private lateinit var secure: SharedPreferences
     private lateinit var plain: SharedPreferences
-    private var ready = false
+    @Volatile private var ready = false
     private lateinit var appContext: Context
 
+    @Synchronized
     fun init(ctx: Context) {
         if (ready) return
         val appCtx = ctx.applicationContext

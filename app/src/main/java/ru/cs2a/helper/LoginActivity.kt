@@ -42,6 +42,7 @@ class LoginActivity : AppCompatActivity() {
         webView.addJavascriptInterface(Bridge(), "AndroidBridge")
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
+                if (isFinishing || isDestroyed) return
                 val js = assets.open("cs2a_inject.js").bufferedReader().use { it.readText() }
                 view.evaluateJavascript(js, null)
             }
@@ -49,7 +50,14 @@ class LoginActivity : AppCompatActivity() {
         webView.loadUrl(ORIGIN)
 
         findViewById<Button>(R.id.doneBtn).setOnClickListener { finish() }
-        findViewById<Button>(R.id.logoutBrowserBtn).setOnClickListener {
+        findViewById<Button>(R.id.loginHint).setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Вход в аккаунт")
+                .setMessage("Войдите в свой аккаунт на сайте. После завершения нажмите «Готово». Для выхода из аккаунта используйте кнопку справа.")
+                .setPositiveButton("Понятно", null)
+                .show()
+        }
+        findViewById<android.view.View>(R.id.logoutBrowserBtn).setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Выйти из аккаунта?")
                 .setMessage("Будут удалены cookies и данные входа встроенного браузера. Привязка лицензии к текущему аккаунту CSGORun останется.")
@@ -66,7 +74,9 @@ class LoginActivity : AppCompatActivity() {
         webView.evaluateJavascript(
             "(function(){try{localStorage.clear();sessionStorage.clear();}catch(e){} return true;})();"
         ) {
+            if (isFinishing || isDestroyed) return@evaluateJavascript
             CookieManager.getInstance().removeAllCookies {
+                if (isFinishing || isDestroyed) return@removeAllCookies
                 CookieManager.getInstance().flush()
                 WebStorage.getInstance().deleteAllData()
                 webView.stopLoading()
@@ -114,13 +124,16 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun pollToken() {
+        if (!polling) return
         // Сохраняем fingerprint, который сайт передаёт в /current-state?montaznayaPena=...
         if (TokenStore.visitorId().isBlank()) {
             webView.evaluateJavascript("(function(){try{return localStorage.getItem('fp:visitorId')||'';}catch(e){return '';}})();") { raw ->
+                if (!polling) return@evaluateJavascript
                 jsResultToString(raw)?.takeIf { it.isNotBlank() }?.let { TokenStore.saveVisitorId(it) }
             }
         }
         webView.evaluateJavascript("(function(){try{return localStorage.getItem('auth-token')||'';}catch(e){return '';}})();") { raw ->
+            if (!polling) return@evaluateJavascript
             val token = jsResultToString(raw)?.takeIf { it.isNotBlank() }
             if (token != null && token != TokenStore.jwt()) {
                 accountSyncAttempted = false
@@ -145,6 +158,7 @@ class LoginActivity : AppCompatActivity() {
         @JavascriptInterface
         fun emit(type: String, json: String) {
             handler.post {
+                if (!polling) return@post
                 when (type) {
                     "profile" -> {
                         try {
@@ -197,6 +211,11 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         polling = false
+        handler.removeCallbacksAndMessages(null)
+        webView.stopLoading()
+        webView.removeJavascriptInterface("AndroidBridge")
+        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+        webView.destroy()
         super.onDestroy()
     }
 }
