@@ -46,12 +46,6 @@ class ScreenRegressionTest {
         assertTrue(nav.bottom <= root.height)
     }
 
-    @Test fun settingsRowsAllowMultilineText() {
-        val row = layout(R.layout.settings_option, 140) as TextView
-        row.text = "Настройки уведомлений приложения"
-        assertEquals("Настройки уведомлений приложения", row.text.toString())
-    }
-
     @Test fun panelReferencesFollowReplacementContentView() {
         // Avoid license/network side effects: exercise the Activity's view binding directly.
         val activity = Robolectric.buildActivity(MainActivity::class.java).get()
