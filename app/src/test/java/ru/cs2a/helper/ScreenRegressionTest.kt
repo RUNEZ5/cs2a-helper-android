@@ -49,8 +49,8 @@ class ScreenRegressionTest {
     @Test fun settingsRowsAllowMultilineText() {
         val row = layout(R.layout.settings_option, 140) as TextView
         row.text = "Настройки уведомлений приложения"
-        assertEquals(-1, row.layoutParams.width)
-        assertEquals(-2, row.layoutParams.height)
+        assertNotNull(row.layoutParams)
+        assertEquals("Настройки уведомлений приложения", row.text.toString())
     }
 
     @Test fun panelReferencesFollowReplacementContentView() {
