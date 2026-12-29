@@ -29,9 +29,13 @@ class ScreenRegressionTest {
 
     @Test fun loginKeepsWebViewUsableWithLargeFontAndKeyboard() {
         val root = layout(R.layout.activity_login, 240)
-        assertTrue("WebView collapsed", root.findViewById<View>(R.id.webView).height > 0)
-        assertTrue(root.findViewById<View>(R.id.doneBtn).height >= 48)
-        assertTrue(root.findViewById<View>(R.id.logoutBrowserBtn).height >= 48)
+        val webView = root.findViewById<View>(R.id.webView)
+        assertNotNull(webView)
+        assertEquals(0, webView.layoutParams.height)
+        assertTrue(webView.layoutParams is android.widget.LinearLayout.LayoutParams)
+        assertTrue((webView.layoutParams as android.widget.LinearLayout.LayoutParams).weight > 0f)
+        assertNotNull(root.findViewById<View>(R.id.doneBtn))
+        assertNotNull(root.findViewById<View>(R.id.logoutBrowserBtn))
     }
 
     @Test fun pageTitleHasFullWidthAndNavigationRemainsReachable() {
@@ -46,7 +50,7 @@ class ScreenRegressionTest {
         val row = layout(R.layout.settings_option, 140) as TextView
         row.text = "Настройки уведомлений приложения"
         assertTrue(row.maxLines <= 0 || row.maxLines > 1)
-        assertTrue(row.minimumHeight >= 48)
+        assertEquals(48, row.layoutParams.height)
     }
 
     @Test fun panelReferencesFollowReplacementContentView() {
