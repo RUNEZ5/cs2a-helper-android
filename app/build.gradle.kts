@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,7 +11,7 @@ android {
 
     // Номер сборки прокидывается из CI (-PappVersionCode=<github.run_number>), чтобы версия в
     // приложении всегда совпадала с номером GitHub Release, который проверяет автообновление.
-    val releaseProperties = java.util.Properties().apply {
+    val releaseProperties = Properties().apply {
         rootProject.file("version.properties").inputStream().use { load(it) }
     }
     val ciVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull()
