@@ -4,14 +4,30 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@color/bg"
-    android:padding="10dp">
+    android:fitsSystemWindows="true">
 
-    <TextView android:id="@+id/loginHint" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:padding="10dp" android:textColor="@color/text" android:textSize="13sp"
-        android:text="Войдите в свой аккаунт на сайте. Если обучаете формат спама — после входа один раз напишите любое сообщение в чат вручную, затем нажмите «Готово»." />
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:background="@color/card"
+        android:paddingHorizontal="8dp" android:paddingVertical="4dp">
+        <Button android:id="@+id/doneBtn"
+            android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:minHeight="48dp"
+            android:text="Готово" />
+        <Button android:id="@+id/loginHint"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_marginStart="8dp" android:minWidth="0dp"
+            android:padding="0dp" android:text="?" android:textSize="20sp"
+            android:contentDescription="Инструкция по входу" />
+        <ImageButton android:id="@+id/logoutBrowserBtn"
+            android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_marginStart="8dp" android:padding="12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_lock_power_off" android:tint="@color/textDim"
+            android:contentDescription="Выйти из аккаунта в браузере" />
+    </LinearLayout>
 
     <WebView android:id="@+id/webView" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
 
-    <Button android:id="@+id/logoutBrowserBtn" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Выйти из аккаунта в браузере" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" />
-    <Button android:id="@+id/doneBtn" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Готово" android:layout_margin="10dp" />
 </LinearLayout>

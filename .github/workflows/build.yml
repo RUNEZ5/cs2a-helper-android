@@ -2,38 +2,45 @@ name: Build APK
 
 on:
   push:
-    branches: [main, master, fix/promo-codes-reverse-order, fix/vip-tdlib-init-order, fix/vip-join-and-promo-scan, feature/vip-telegram-monitoring, design/animated-starfield-transitions, performance-raffles-tab-motion, fix-space-motion-transparent-panels, fix-white-slower-stars-nav-hover, ui-transparent-panels-settings-notifications-stars, ui-unified-clean-promos, fix/raffle-autojoin-restore, fix/raffle-worker-reliability, fix/raffle-state-sync-throttle, fix/android-spam-logs-notification-stop, fix/android-spam-response-detection, fix/spam-fixed-2020ms-cooldown, feature/android-analytics-dashboard, fix/analytics-statistics-and-balance-ui, feature/minimal-notifications-currency-separation, fix/minimal-nav-wallet-cards]
+    branches: [main, master, 'release/**']
   workflow_dispatch:
-    inputs:
-      release_version:
-        description: 'Номер версии для публикации (например, 97)'
-        required: false
-        type: string
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: read
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      RELEASE_VERSION: ${{ inputs.release_version || (contains(github.event.head_commit.message, '[release 119]') && '119') || github.run_number }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # Если Secrets настроены, используем вынесенный из репозитория keystore.
-      # До переноса секретов сохраняется временная совместимая подпись старым ключом.
-      - name: Prepare release signing key
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Read version and reject duplicate releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^versionCode=//p' version.properties)
+          [[ "$VERSION" =~ ^[1-9][0-9]*$ ]]
+          echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > existing-tags.txt
+          if grep -qx "v$VERSION" existing-tags.txt; then
+            echo "::error::Release v$VERSION already exists. Increment version.properties."
+            exit 1
+          fi
+          PREVIOUS=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$PREVIOUS" =~ ^v[0-9]+$ ]]
+          test "$VERSION" -gt "${PREVIOUS#v}"
+          echo "PREVIOUS_TAG=$PREVIOUS" >> "$GITHUB_ENV"
+      - name: Prepare compatible signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -41,140 +48,67 @@ jobs:
             KEYSTORE_PATH="$RUNNER_TEMP/cs2a-release.keystore"
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
             echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-            echo "Release signing keystore loaded from Actions Secrets."
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 is not configured; using the legacy repository keystore for compatibility."
+            echo "::warning::Using the exposed legacy key for update compatibility; this key is not secure."
           fi
-
-      # Версия релиза берётся из RELEASE_VERSION: она используется для versionCode, имени APK и тега.
-      - name: Build release APK
+      - name: Unit regression tests, lint and release build
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease -PappVersionCode=${{ env.RELEASE_VERSION }} --stacktrace
-
-      - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/cs2a-helper-v${{ env.RELEASE_VERSION }}-release.apk
-
-      - name: Upload release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest lintRelease assembleRelease --stacktrace
+      - name: Verify APK signature and upgrade compatibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir previous
+          gh release download "$PREVIOUS_TAG" --pattern '*.apk' --dir previous
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk > current-cert.txt
+          "$APKSIGNER" verify --print-certs previous/*.apk > previous-cert.txt
+          grep '^Signer #1 certificate SHA-256 digest:' current-cert.txt > current-fingerprint.txt
+          grep '^Signer #1 certificate SHA-256 digest:' previous-cert.txt > previous-fingerprint.txt
+          diff -u previous-fingerprint.txt current-fingerprint.txt
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging app/build/outputs/apk/release/app-release.apk | head -1 > apk-version.txt
+          grep "versionCode='$RELEASE_VERSION'" apk-version.txt
+          cp app/build/outputs/apk/release/app-release.apk "cs2a-helper-v$RELEASE_VERSION-release.apk"
+          sha256sum "cs2a-helper-v$RELEASE_VERSION-release.apk" > SHA256SUMS.txt
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-reports
+          path: |
+            app/build/reports/
+            *fingerprint.txt
+            apk-version.txt
+      - name: Upload verified release APK
         uses: actions/upload-artifact@v4
         with:
           name: cs2a-helper-release-apk
-          path: app/build/outputs/apk/release/cs2a-helper-v${{ env.RELEASE_VERSION }}-release.apk
+          path: |
+            cs2a-helper-v*-release.apk
+            SHA256SUMS.txt
+          if-no-files-found: error
 
-      - name: Publish GitHub Release (для автообновления в приложении)
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
-        run: |
-          gh release create "v${{ env.RELEASE_VERSION }}" \
-            "app/build/outputs/apk/release/cs2a-helper-v${{ env.RELEASE_VERSION }}-release.apk" \
-            --title "CS2A Помощник 1.0.${{ env.RELEASE_VERSION }} (build ${{ env.RELEASE_VERSION }})" \
-            --latest \
-            --notes "Автосборка из коммита ${{ github.sha }}."
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cs2a-helper-release-apk
+      - name: Publish one verified release
         env:
           GH_TOKEN: ${{ github.token }}
-
-      - name: Announce successful release in Telegram channel
-        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: "@runchikist"
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_SHA: ${{ github.sha }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          BUILD_NUMBER: ${{ env.RELEASE_VERSION }}
-          RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/v${{ env.RELEASE_VERSION }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
-            echo "::notice::Telegram announcement skipped: TELEGRAM_BOT_TOKEN secret is not configured."
-            exit 0
-          fi
-
-          PR_JSON="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0] // {} | {title: (.title // ""), body: (.body // "")}')"
-          export PR_JSON
-          python3 - <<'PY' > telegram-message.html
-          import html, json, os, re
-          pr = json.loads(os.environ.get("PR_JSON", "{}") or "{}")
-          number = os.environ["BUILD_NUMBER"]
-          title = pr.get("title", "")
-          body = pr.get("body", "")
-
-          # Русские названия для уже известных технических PR.
-          known = {
-              "Publish successful app updates to Telegram channel": (
-                  "Автоматические уведомления об обновлениях",
-                  ["Настроена автоматическая публикация новостей о новых версиях приложения."]
-              ),
-              "Redesign navigation and screens with a modern Material 3 layout": (
-                  "Обновлён дизайн приложения",
-                  ["Обновлена нижняя панель навигации и оформление разделов."]
-              ),
-              "Polish Telegram promo settings and remove cashback UI": (
-                  "Улучшены настройки Telegram и фермы",
-                  ["Настройки авторизации Telegram собраны в одном разделе.",
-                   "Убраны устаревшие элементы кешбэка."]
-              ),
-          }
-
-          known["Добавлена автоматическая активация аптечки"] = (
-              "Добавлена автоаптечка",
-              ["Добавлена автоаптечка."]
-          )
-
-          known["Визуальное обновление: звёздный фон и плавные переходы"] = (
-              "Обновлён дизайн розыгрышей",
-              ["Добавлен анимированный звёздный фон и плавные переходы между вкладками.",
-               "Розыгрыши оформлены широкими блоками с неоновой анимированной рамкой.",
-               "Добавлены изображения предметов в качестве Factory New и условия участия.",
-               "Добавлено отдельное автоучастие в выбранном розыгрыше."]
-          )
-
-          known["Убрать упоминания источника промокодов и добавить раздел разработчика"] = (
-              "Обновление приложения",
-              ["Исправлено окно с логами.", "Добавлен раздел «О разработчике»."]
-          )
-
-          if title in known:
-              title_ru, bullets = known[title]
-          else:
-              title_ru = title if re.search(r"[А-Яа-яЁё]", title) else "Улучшения и исправления"
-              bullets = []
-              section = False
-              for line in body.splitlines():
-                  line = line.strip()
-                  if not line:
-                      continue
-                  if line.startswith("#"):
-                      heading = line.lstrip("# ").lower()
-                      section = heading in ("изменения", "что нового", "исправления", "улучшения")
-                      continue
-                  if line.lower().startswith(("the channel", "no parser", "the bot", "keep the bot")):
-                      continue
-                  if line.startswith(("-", "*")) and section:
-                      item = line.lstrip("-* ").strip()
-                      if re.search(r"[А-Яа-яЁё]", item):
-                          bullets.append(item)
-          bullets = bullets[:8]
-          message = (
-              "🚀 <b>Вышло новое обновление CS2A Helper!</b>\n\n"
-              f"<b>Сборка:</b> {html.escape(number)}\n"
-              f"<b>{html.escape(title_ru)}</b>\n\n"
-              + "\n".join("• " + html.escape(item) for item in bullets)
-          )
-          print(message)
-          PY
-
-          RESPONSE="$(curl --fail-with-body --silent --show-error \
-            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -H "Content-Type: application/json" \
-            --data-binary @- <<JSON
-          {
-            "chat_id": "$TELEGRAM_CHAT_ID",
-            "text": $(python3 -c 'import json; print(json.dumps(open("telegram-message.html", encoding="utf-8").read()))'),
-            "parse_mode": "HTML",
-            "disable_web_page_preview": true
-          }
-          JSON
-          )"
-          echo "$RESPONSE" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("Telegram message_id:", r.get("result", {}).get("message_id", "unknown")) if r.get("ok") else sys.exit("Telegram API error: " + str(r.get("description", "unknown error")))'
+          VERSION=$(sed -n 's/^versionCode=//p' version.properties)
+          gh release create "v$VERSION" "cs2a-helper-v$VERSION-release.apk" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "CS2A Helper 1.0.$VERSION" \
+            --latest --notes-file RELEASE_NOTES.md

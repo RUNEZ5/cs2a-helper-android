@@ -82,11 +82,14 @@ class MainActivity : AppCompatActivity() {
     private var analyticsLoading = false
     private var analyticsLastLoadedAt = 0L
     private var mainUiActive = false
+    private var selectedTab = "farm"
+    private var updateCheckRunning = false
+    private var updateDialog: AlertDialog? = null
     private val notifPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Toast.makeText(this, "Без разрешения на уведомления не будет видно, что служба спама работает", Toast.LENGTH_LONG).show()
     }
-    private val panels by lazy {
-        mapOf(
+    private val panels: Map<String, View>
+        get() = mapOf(
             "farm" to findViewById<View>(R.id.panelFarm),
             "raffles" to findViewById<View>(R.id.panelRaffles),
             "spam" to findViewById<View>(R.id.panelSpam),
@@ -95,10 +98,10 @@ class MainActivity : AppCompatActivity() {
             "analytics" to findViewById<View>(R.id.panelAnalytics),
             "about" to findViewById<View>(R.id.panelAbout),
         )
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        selectedTab = savedInstanceState?.getString("selectedTab") ?: "farm"
         TokenStore.init(this)
         verifyLicenseAndContinue()
     }
@@ -116,8 +119,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(raffleCountdownTick)
+        mainUiActive = false
+        handler.removeCallbacksAndMessages(null)
+        updateDialog?.dismiss()
         super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("selectedTab", selectedTab)
+        super.onSaveInstanceState(outState)
     }
 
     
@@ -170,11 +180,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun showLicenseScreen(message: String, loading: Boolean = false) {
         mainUiActive = false
-        val root = ScrollView(this)
+        handler.removeCallbacksAndMessages(null)
+        val root = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.bg))
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(32, 48, 32, 32)
+            setPadding(dp(24), dp(40), dp(24), dp(24))
         }
         root.addView(content)
         content.addView(TextView(this).apply {
@@ -187,26 +201,31 @@ class MainActivity : AppCompatActivity() {
             text = "АКТИВАЦИЯ ЛИЦЕНЗИИ"
             textSize = 18f
             gravity = Gravity.CENTER
-            setPadding(0, 18, 0, 22)
+            setPadding(0, dp(18), 0, dp(22))
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text))
         }, LinearLayout.LayoutParams(-1, -2))
         content.addView(TextView(this).apply {
             text = message
             textSize = 14f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 20)
+            setPadding(0, 0, 0, dp(20))
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
         }, LinearLayout.LayoutParams(-1, -2))
         val keyInput = EditText(this).apply {
             hint = "Введите лицензионный ключ"
             isSingleLine = true
             isEnabled = !loading
-            setPadding(18, 14, 18, 14)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            minHeight = dp(48)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
         }
         content.addView(keyInput, LinearLayout.LayoutParams(-1, -2))
         val activate = Button(this).apply {
             text = if (loading) "ПОДОЖДИТЕ…" else "АКТИВИРОВАТЬ"
             isEnabled = !loading
         }
-        content.addView(activate, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14 })
+        content.addView(activate, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         activate.setOnClickListener {
             val key = keyInput.text.toString().trim()
             if (key.isBlank()) {
@@ -239,7 +258,7 @@ class MainActivity : AppCompatActivity() {
                 catch (_: Exception) { Toast.makeText(this@MainActivity, "Свяжитесь с администратором: https://t.me/runchikist?direct", Toast.LENGTH_LONG).show() }
             }
         }
-        content.addView(contact, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
+        content.addView(contact, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         setContentView(root)
     }
 
@@ -324,7 +343,7 @@ class MainActivity : AppCompatActivity() {
         // Сначала скрываем все include-панели: в FrameLayout не должно оставаться
         // видимой панели по умолчанию, особенно последней панели «О разработчике».
         panels.values.forEach { it.visibility = View.GONE }
-        showTab("farm")
+        showTab(selectedTab.takeIf { panels.containsKey(it) } ?: "farm")
         findViewById<Button>(R.id.tabFarm).setOnClickListener { showTab("farm") }
         findViewById<Button>(R.id.tabRaffles).setOnClickListener { showTab("raffles") }
         findViewById<Button>(R.id.tabSpam).setOnClickListener { showTab("spam") }
@@ -358,7 +377,7 @@ class MainActivity : AppCompatActivity() {
         )
         AlertDialog.Builder(this)
             .setTitle("Настройки CS2A Helper")
-            .setItems(options) { _, which ->
+            .setAdapter(android.widget.ArrayAdapter(this, R.layout.settings_option, options)) { _, which ->
                 when (which) {
                     0 -> {
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -422,7 +441,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 card.addView(TextView(this).apply {
                     text = if (notice.type == 15) "ПОБЕДА В РОЗЫГРЫШЕ" else "ПРОМОКОД АКТИВИРОВАН"
-                    textSize = 10.5f
+                    textSize = 13f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent))
                 })
@@ -440,7 +459,7 @@ class MainActivity : AppCompatActivity() {
                 })
                 card.addView(TextView(this).apply {
                     text = notice.createdAt.replace("T", " ").replace(".000Z", " UTC")
-                    textSize = 10f
+                    textSize = 13f
                     setPadding(0, dp(5), 0, 0)
                     setTextColor(ContextCompat.getColor(this@MainActivity, R.color.textDim))
                 })
@@ -473,13 +492,22 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------- Обновления (GitHub Releases) ----------------
     private fun checkForUpdate(silent: Boolean) {
+        if (updateCheckRunning || updateDialog?.isShowing == true) return
+        updateCheckRunning = true
         lifecycleScope.launch {
-            val info = UpdateManager.checkLatest()
+            val result = try { UpdateManager.checkLatest() } finally { updateCheckRunning = false }
+            if (isFinishing || isDestroyed) return@launch
+            val info = result.info
             if (info == null) {
-                if (!silent) Toast.makeText(this@MainActivity, "Обновлений нет — у вас последняя версия", Toast.LENGTH_SHORT).show()
+                if (!silent) updateDialog = AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Проверка обновлений")
+                    .setMessage(if (result.failed) "Не удалось проверить обновления. Проверьте интернет и повторите позже."
+                        else "У вас установлена последняя версия приложения.")
+                    .setPositiveButton("Закрыть", null)
+                    .show()
                 return@launch
             }
-            AlertDialog.Builder(this@MainActivity)
+            updateDialog = AlertDialog.Builder(this@MainActivity)
                 .setTitle("Доступно обновление: ${info.versionName}")
                 .setMessage(info.notes.ifBlank { "Новая версия приложения." })
                 .setPositiveButton("Скачать и установить") { _, _ ->
@@ -493,9 +521,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTab(name: String) {
-        // В FrameLayout одновременно должна отображаться только одна панель.
-        // Поднимаем выбранную панель наверх, чтобы скрытая вкладка «О разработчике»
-        // не могла перекрыть содержимое промокодов или другие разделы.
+        selectedTab = name
+        // Скрываем предыдущую панель до показа выбранного раздела.
         val selectedPanel = panels[name]
         for ((k, v) in panels) {
             if (k != name) {
@@ -510,7 +537,7 @@ class MainActivity : AppCompatActivity() {
             panel.visibility = View.VISIBLE
             panel.alpha = 0f
             panel.translationY = 18f
-            panel.bringToFront()
+
             panel.animate()
                 .alpha(1f)
                 .translationY(0f)
@@ -548,46 +575,15 @@ class MainActivity : AppCompatActivity() {
             tab.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(
                 ContextCompat.getColor(this, if (selected) R.color.bg else R.color.textDim)
             )
-            tab.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-            tab.animate().cancel()
-            tab.animate()
-                .scaleX(if (selected) 1.015f else 1f)
-                .scaleY(if (selected) 1.015f else 1f)
-                .setDuration(150L)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
-                .start()
+            tab.isSelected = selected
+            tab.backgroundTintList = null
+            tab.setBackgroundResource(R.drawable.nav_tab_background)
         }
-
-        // Position the indicator from the measured tab coordinates. Using x/y
-        // avoids accumulating translation offsets when tabs are switched repeatedly.
-        val nav = findViewById<View>(R.id.bottomNavContainer)
-        val tabs = findViewById<View>(R.id.bottomNavTabs)
-        val indicator = findViewById<View>(R.id.tabIndicator)
-        val selectedTab = tabIds[name]?.let { findViewById<View>(it) }
-        indicator.visibility = if (selectedTab != null) View.VISIBLE else View.GONE
-        if (selectedTab != null) {
-            nav.post {
-                val lp = indicator.layoutParams as android.widget.FrameLayout.LayoutParams
-                lp.width = selectedTab.width
-                lp.height = selectedTab.height
-                lp.leftMargin = 0
-                lp.topMargin = 0
-                indicator.layoutParams = lp
-                val targetX = tabs.x + selectedTab.x
-                val targetY = tabs.y + selectedTab.y
-                indicator.animate().cancel()
-                if (indicator.tag == null) {
-                    indicator.x = targetX
-                    indicator.y = targetY
-                    indicator.tag = true
-                } else {
-                    indicator.animate()
-                        .x(targetX)
-                        .y(targetY)
-                        .setDuration(300L)
-                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f))
-                        .start()
-                }
+        findViewById<View>(R.id.pageScroll).scrollTo(0, 0)
+        tabIds[name]?.let { id ->
+            val tab = findViewById<Button>(id)
+            tab.post {
+                if (tab.isSelected) tab.requestRectangleOnScreen(android.graphics.Rect(0, 0, tab.width, tab.height), true)
             }
         }
     }
