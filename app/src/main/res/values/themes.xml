@@ -12,7 +12,7 @@
         <item name="colorOnSurfaceVariant">@color/textDim</item>
         <item name="android:navigationBarColor">@color/card</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
         <item name="android:statusBarColor" tools:targetApi="21">@color/bg</item>
     </style>
 </resources>
