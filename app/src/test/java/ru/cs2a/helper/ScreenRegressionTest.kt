@@ -56,9 +56,19 @@ class ScreenRegressionTest {
         activity.setContentView(R.layout.activity_main)
         val getter = MainActivity::class.java.getDeclaredMethod("getPanels").apply { isAccessible = true }
         val oldPanels = getter.invoke(activity) as Map<*, *>
+        val showTab = MainActivity::class.java.getDeclaredMethod("showTab", String::class.java).apply { isAccessible = true }
+        showTab.invoke(activity, "status")
+        val license = MainActivity::class.java.getDeclaredMethod("showLicenseScreen", String::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        license.invoke(activity, "Лицензия отозвана", false)
         activity.setContentView(R.layout.activity_main)
         val newPanels = getter.invoke(activity) as Map<*, *>
         assertNotSame(oldPanels["status"], newPanels["status"])
         assertSame(activity.findViewById<View>(R.id.panelStatus), newPanels["status"])
+        showTab.invoke(activity, "status")
+        assertEquals(View.VISIBLE, (newPanels["status"] as View).visibility)
+        assertEquals(View.GONE, (newPanels["about"] as View).visibility)
+        showTab.invoke(activity, "about")
+        assertEquals(View.GONE, (newPanels["status"] as View).visibility)
+        assertEquals(View.VISIBLE, (newPanels["about"] as View).visibility)
     }
 }

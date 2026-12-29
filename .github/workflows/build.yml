@@ -94,23 +94,3 @@ jobs:
             cs2a-helper-v*-release.apk
             SHA256SUMS.txt
           if-no-files-found: error
-
-  publish:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: cs2a-helper-release-apk
-      - name: Publish one verified release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION=$(sed -n 's/^versionCode=//p' version.properties)
-          gh release create "v$VERSION" "cs2a-helper-v$VERSION-release.apk" SHA256SUMS.txt \
-            --target "$GITHUB_SHA" --title "CS2A Helper 1.0.$VERSION" \
-            --latest --notes-file RELEASE_NOTES.md

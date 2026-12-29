@@ -9,8 +9,8 @@ Java 17 и Android SDK 34 необходимы для локальной сбо�
 `version.properties`; он одинаков для APK и GitHub Release.
 
 Проверка: `./gradlew testDebugUnitTest lintRelease assembleRelease`. Ветки `release/**`
-собираются в GitHub Actions без публикации; после успешной проверки push в `main`
-запускает проверку и публикацию одного релиза. Ручной запуск только проверяет сборку.
+собираются в GitHub Actions без публикации. Push в `main` и ручной запуск также
+только проверяют сборку; публикация релизов из workflow удалена.
 Готовый подписанный APK: **Actions → Build APK → Artifacts → cs2a-helper-release-apk**.
 Повторная публикация существующей версии блокируется. Telegram-анонсов в workflow нет.
 

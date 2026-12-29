@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
     private var analyticsLoading = false
     private var analyticsLastLoadedAt = 0L
     private var mainUiActive = false
+    private var layoutGeneration = 0
     private var selectedTab = "farm"
     private var updateCheckRunning = false
     private var updateDialog: AlertDialog? = null
@@ -132,6 +133,7 @@ class MainActivity : AppCompatActivity() {
 
     
     private fun continueIntoApp() {
+        layoutGeneration++
         setContentView(R.layout.activity_main)
         findViewById<View>(R.id.mainRoot).background = StarfieldDrawable()
         val preferences = getSharedPreferences("app_preferences", MODE_PRIVATE)
@@ -179,8 +181,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLicenseScreen(message: String, loading: Boolean = false) {
+        layoutGeneration++
         mainUiActive = false
         handler.removeCallbacksAndMessages(null)
+        raffleCountdownViews.clear()
+        analyticsLoading = false
+        analyticsLastLoadedAt = 0L
+        updateDialog?.dismiss()
         val root = ScrollView(this).apply {
             isFillViewport = true
             setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.bg))
@@ -493,10 +500,11 @@ class MainActivity : AppCompatActivity() {
     // ---------------- Обновления (GitHub Releases) ----------------
     private fun checkForUpdate(silent: Boolean) {
         if (updateCheckRunning || updateDialog?.isShowing == true) return
+        val generation = layoutGeneration
         updateCheckRunning = true
         lifecycleScope.launch {
             val result = try { UpdateManager.checkLatest() } finally { updateCheckRunning = false }
-            if (isFinishing || isDestroyed) return@launch
+            if (isFinishing || isDestroyed || generation != layoutGeneration) return@launch
             val info = result.info
             if (info == null) {
                 if (!silent) updateDialog = AlertDialog.Builder(this@MainActivity)
@@ -602,6 +610,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (!force && System.currentTimeMillis() - analyticsLastLoadedAt < 60_000L) return
         analyticsLoading = true
+        val generation = layoutGeneration
         val refresh = findViewById<Button>(R.id.analyticsRefreshBtn)
         refresh.isEnabled = false
         refresh.text = "ЗАГРУЖАЮ…"
@@ -609,6 +618,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val result = Api.getAnalytics()
+                if (generation != layoutGeneration) return@launch
                 val snapshot = result.snapshot
                 if (snapshot == null) {
                     findViewById<TextView>(R.id.analyticsStatus).text = result.error ?: "Не удалось загрузить статистику."
@@ -618,11 +628,14 @@ class MainActivity : AppCompatActivity() {
                 analyticsLastLoadedAt = snapshot.fetchedAt
                 findViewById<TextView>(R.id.analyticsStatus).text = "Данные успешно загружены · личные показатели сверены по ID аккаунта."
             } catch (e: Exception) {
+                if (generation != layoutGeneration) return@launch
                 findViewById<TextView>(R.id.analyticsStatus).text = "Ошибка загрузки: ${e.message ?: "неизвестная ошибка"}"
             } finally {
+                if (generation == layoutGeneration) {
                 analyticsLoading = false
                 refresh.isEnabled = true
                 refresh.text = "ОБНОВИТЬ СТАТИСТИКУ"
+                }
             }
         }
     }
@@ -809,6 +822,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupDeveloper() {
+        val generation = layoutGeneration
         val photo = findViewById<ImageView>(R.id.developerPhoto)
         lifecycleScope.launch {
             val bitmap = withContext(Dispatchers.IO) {
@@ -825,7 +839,7 @@ class MainActivity : AppCompatActivity() {
                     null
                 }
             }
-            if (bitmap != null) photo.setImageBitmap(bitmap)
+            if (bitmap != null && generation == layoutGeneration) photo.setImageBitmap(bitmap)
         }
     }
 
