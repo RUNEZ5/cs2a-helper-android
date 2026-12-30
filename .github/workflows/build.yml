@@ -1,6 +1,12 @@
 name: Build APK
 
 on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 concurrency:
@@ -78,6 +84,7 @@ jobs:
           sha256sum "cs2a-helper-v$RELEASE_VERSION-release.apk" > SHA256SUMS.txt
 
       - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -89,7 +96,7 @@ jobs:
             --latest
 
       - name: Announce successful release in Telegram
-        if: success()
+        if: success() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: "@runchikist"
