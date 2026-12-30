@@ -42,6 +42,7 @@ class MedkitService : Service() {
     private val dedupeLock = Any()
     private var lastPayload = ""
     private var lastPayloadAt = 0L
+    private var lastConnectionLogAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -103,6 +104,7 @@ class MedkitService : Service() {
             }
             val token = Api.fetchCentrifugeToken()
             if (token.isNullOrBlank()) {
+                logConnection("Не удалось получить токен события аптечки; повтор через 15 секунд", "bad")
                 delay(15_000L)
                 continue
             }
@@ -122,6 +124,7 @@ class MedkitService : Service() {
             private var subscribeSent = false
 
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                logConnection("Соединение с каналом аптечки установлено", "ok")
                 val command = JSONObject()
                     .put("id", 1)
                     .put("connect", JSONObject().put("token", token).put("name", "js"))
@@ -134,6 +137,7 @@ class MedkitService : Service() {
                     val frame = try { JSONObject(line) } catch (_: Exception) { continue }
                     if (frame.optInt("id") == 1) {
                         if (frame.has("error")) {
+                            logConnection("Сервер отклонил подключение аптечки: ${frame.optJSONObject("error") ?: frame.opt("error")}", "bad")
                             ended.complete(Unit)
                             webSocket.close(1000, "Centrifuge connect rejected")
                             continue
@@ -147,6 +151,7 @@ class MedkitService : Service() {
                         }
                     }
                     if (frame.optInt("id") == 2 && frame.has("error")) {
+                        logConnection("Сервер отклонил подписку на аптечку: ${frame.optJSONObject("error") ?: frame.opt("error")}", "bad")
                         ended.complete(Unit)
                         webSocket.close(1000, "Centrifuge subscription rejected")
                         continue
@@ -168,6 +173,7 @@ class MedkitService : Service() {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                logConnection("Соединение аптечки оборвалось: ${t.message ?: "ошибка сети"}", "bad")
                 ended.complete(Unit)
             }
         }
@@ -191,7 +197,24 @@ class MedkitService : Service() {
         }
         // The server decides whether the medkit can actually be claimed. A locked response
         // is not retried; one publication results in one POST and never a retry loop.
-        serviceScope.launch { Api.useMedkit() }
+        serviceScope.launch {
+            val result = Api.useMedkit()
+            val message = when {
+                result.error != null -> "Запрос аптечки: ${result.error}"
+                result.unauthorized -> "Запрос аптечки: токен устарел"
+                result.status in 200..299 -> "Аптечка: запрос принят (HTTP ${result.status})"
+                else -> "Аптечка: сервер вернул HTTP ${result.status}"
+            }
+            Logs.add(applicationContext, "medkit", message, if (result.status in 200..299) "ok" else "bad")
+        }
+    }
+
+    private fun logConnection(message: String, level: String) {
+        val now = System.currentTimeMillis()
+        if (level == "ok" || now - lastConnectionLogAt >= 30_000L) {
+            lastConnectionLogAt = now
+            Logs.add(applicationContext, "medkit", message, level)
+        }
     }
 
     override fun onDestroy() {

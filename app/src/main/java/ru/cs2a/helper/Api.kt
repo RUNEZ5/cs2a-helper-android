@@ -70,8 +70,7 @@ object Api {
         if (!actualUserId.isNullOrBlank() && !expectedUserId.isNullOrBlank() &&
             actualUserId != expectedUserId
         ) return@withContext null
-        state.optJSONObject("main")?.optString("centrifugeToken")
-            ?.takeIf { !it.isNullOrBlank() && it != "null" }
+        findString(state, "centrifugeToken")
     }
 
     /** Отправляет ровно один пустой POST на одно полученное событие аптечки. */
@@ -110,6 +109,38 @@ object Api {
         return inner ?: d
     }
 
+    private fun findString(obj: JSONObject?, key: String, depth: Int = 0): String? {
+        if (obj == null || depth > 6) return null
+        val direct = obj.opt(key)
+        if (direct != null && direct != JSONObject.NULL) {
+            val text = direct.toString().trim()
+            if (text.isNotBlank() && text != "null") return text
+        }
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val child = obj.optJSONObject(keys.next()) ?: continue
+            findString(child, key, depth + 1)?.let { return it }
+        }
+        return null
+    }
+
+    private fun findNumber(obj: JSONObject?, key: String, depth: Int = 0): Double? {
+        if (obj == null || depth > 6) return null
+        val direct = obj.opt(key)
+        if (direct != null && direct != JSONObject.NULL) {
+            when (direct) {
+                is Number -> return direct.toDouble()
+                is String -> direct.replace(',', '.').toDoubleOrNull()?.let { return it }
+            }
+        }
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val child = obj.optJSONObject(keys.next()) ?: continue
+            findNumber(child, key, depth + 1)?.let { return it }
+        }
+        return null
+    }
+
     private fun apiError(r: ApiResult): String? {
         if (r.error != null) return r.error
         if (r.unauthorized) return AUTH_MSG
@@ -141,6 +172,7 @@ object Api {
         val currency: String?,
         val totalDeposits: Double?,
         val totalWithdraws: Double?,
+        val deposits30Usd: Double?,
         val wallets: List<WalletSnapshot>,
         val siteStatistics: Map<String, Double>,
         val fetchedAt: Long
@@ -345,6 +377,13 @@ object Api {
         val siteStats = linkedMapOf<String, Double>()
         for (key in siteKeys) number(rawSiteStats, key)?.let { siteStats[key] = it }
 
+        // The website exposes this personal metric in the VIP Club state, not
+        // in current-state/wallet. Failure here must not hide the rest of analytics.
+        val vipResponse = call("/v1/vip-club-v2/state", "GET")
+        val deposits30Usd = if (vipResponse.status in 200..299 && !vipResponse.unauthorized) {
+            findNumber(vipResponse.data, "deposits30Usd")
+        } else null
+
         val username = firstText(user, listOf("username", "login", "nickname", "name"))
             ?: TokenStore.csgorunUsername().ifBlank { "Аккаунт #$actualUserId" }
         val registeredAt = firstText(user, listOf(
@@ -360,6 +399,7 @@ object Api {
                 currency = currency,
                 totalDeposits = number(wallet, "totalDeposits"),
                 totalWithdraws = number(wallet, "totalWithdraws"),
+                deposits30Usd = deposits30Usd,
                 wallets = walletSnapshots,
                 siteStatistics = siteStats,
                 fetchedAt = System.currentTimeMillis()

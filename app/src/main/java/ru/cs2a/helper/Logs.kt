@@ -80,7 +80,8 @@ object Logs {
             "raffles" to "Розыгрыши",
             "spam" to "Чат",
             "promo" to "Промокоды",
-            "status" to "Статус"
+            "status" to "Статус",
+            "medkit" to "Аптечка"
         )
         file.forEachLine(Charsets.UTF_8) { line ->
             if (line.isNotBlank()) try {
