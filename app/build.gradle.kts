@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,7 +11,11 @@ android {
 
     // Номер сборки прокидывается из CI (-PappVersionCode=<github.run_number>), чтобы версия в
     // приложении всегда совпадала с номером GitHub Release, который проверяет автообновление.
-    val ciVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 1
+    val releaseProperties = Properties().apply {
+        rootProject.file("version.properties").inputStream().use { load(it) }
+    }
+    val ciVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull()
+        ?: releaseProperties.getProperty("versionCode").toInt()
 
     defaultConfig {
         applicationId = "ru.cs2a.helper"
@@ -53,9 +59,14 @@ android {
         viewBinding = true
         buildConfig = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
